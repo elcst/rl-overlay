@@ -1,72 +1,76 @@
 # RL Overlay
 
-Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendant que tu joues : rang, MMR, gain de la session, victoires/défaites, et un historique jour par jour.
+**English** · [Français](README.fr.md)
+
+A **Rocket League** overlay for Windows that tracks your ranked games while you play: rank, MMR, session gain, wins/losses, and a day-by-day history.
 
 > Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. This material is not official and is not endorsed by Epic.
 >
-> Projet de fan gratuit et non commercial (pas de vente, pas de pub, pas de dons), conformément à la [politique de contenu de fans d'Epic Games](https://legal.epicgames.com/epicgames/fan-art-policy). Les logos de rang sont inclus à ce titre et seront retirés si Epic le demande.
+> Free, non-commercial fan project (no sales, no ads, no donations), in line with the [Epic Games Fan Content Policy](https://legal.epicgames.com/epicgames/fan-art-policy). The rank icons are included on that basis and will be removed if Epic asks.
 
-## Ce que ça fait
+The app's interface is in French for now.
 
-- **Carte en jeu**, discrète et toujours au premier plan : logo du rang, MMR actuel, gain de la session, victoires/défaites, mode (1v1, 2v2…).
-- **Vrai MMR** lu dans le journal du jeu à chaque recherche de partie ; entre deux recherches, estimation affichée avec « ≈ ».
-- **Rang calculé depuis le MMR** pour chaque playlist (seuils dans `ranks.json`).
-- Animations quand tu montes/descends de rang ou bats ton record de MMR.
-- **« Partie trouvée »** : bandeau et son si une partie se lance pendant que tu es sur une autre fenêtre.
-- **Historique** : récap par jour, détail de chaque partie, courbe de MMR sur tout l'historique (survolable), export CSV.
-- Automatique : pseudo reconnu, casual / privées / jeu libre / rediffusions ignorés, partie quittée comptée en défaite, nouvelle session après une heure de pause, fermeture avec le jeu.
+## What it does
 
-**Rien n'est injecté dans le jeu** et rien ne passe par un serveur ou un compte : l'overlay écoute la Stats API officielle du jeu (en local) et lit le fichier journal qu'il écrit sur le disque. Toutes les données restent sur le PC.
+- **In-game card**, small and always on top: rank icon, current MMR, session gain, wins/losses, mode (1v1, 2v2…).
+- **Real MMR** read from the game's log each time you queue; between queues, an estimate shown with "≈".
+- **Rank computed from MMR** for each playlist (thresholds in `ranks.json`).
+- Animations when you rank up/down or beat your MMR peak.
+- **"Match found"**: a banner and a sound when a match starts while you're on another window.
+- **History**: daily recap, details of every game, MMR curve over your whole history (hover for details), CSV export.
+- Automatic: player name detected; casual, private matches, free play and replays ignored; a game you leave counts as a loss; new session after a one-hour break; closes with the game.
+
+**Nothing is injected into the game** and nothing goes through a server or an account: the overlay listens to the game's official Stats API (locally) and reads the log file the game writes to disk. All data stays on your PC.
 
 ## Installation
 
-Prérequis : Windows 10/11 et Rocket League (Epic Games ou Steam).
+Requirements: Windows 10/11 and Rocket League (Epic Games or Steam).
 
-1. Active la **Stats API** du jeu : dans `rocketleague\TAGame\Config\DefaultStatsAPI.ini`, mets `PacketSendRate=30` (et laisse `Port=49123`), puis relance le jeu.
-2. Installe l'overlay avec `RL Overlay Setup x.y.z.exe` (page Releases). L'exe n'est pas signé : Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
-3. Lance **RL Overlay** (raccourci sur le Bureau), puis le jeu. L'overlay se ferme tout seul avec le jeu.
+1. Enable the game's **Stats API**: in `rocketleague\TAGame\Config\DefaultStatsAPI.ini`, set `PacketSendRate=30` (keep `Port=49123`), then restart the game.
+2. Install the overlay with `RL Overlay Setup x.y.z.exe` (Releases page). The exe is not signed: Windows shows "Windows protected your PC", click **More info → Run anyway**.
+3. Start **RL Overlay** (desktop shortcut), then the game. The overlay closes on its own when the game closes.
 
-### Depuis les sources
+### From source
 
-Avec [Node.js](https://nodejs.org) (LTS) : lance `Lancer.bat` (installe les dépendances et démarre l'overlay), puis `Creer le raccourci.bat` pour les raccourcis **Rocket League + Overlay** (overlay puis jeu) et **Historique RL**. Pour fabriquer l'installeur : `npm run dist` (résultat dans `dist/`).
+With [Node.js](https://nodejs.org) (LTS): run `Lancer.bat` (installs dependencies and starts the overlay), then `Creer le raccourci.bat` for the **Rocket League + Overlay** (overlay then game) and **Historique RL** shortcuts. To build the installer: `npm run dist` (output in `dist/`).
 
-### Son (optionnel)
+### Sound (optional)
 
-Les logos de rang et la texture sont inclus. Le son du bandeau « Partie trouvée » ne l'est pas : sans lui, l'overlay joue deux bips. Pour en mettre un, place `found.wav` dans `%APPDATA%\rl-overlay\` (depuis les sources, à la racine du projet).
+Rank icons and the texture are included. The "Match found" sound is not: without it, the overlay plays two beeps. To add one, put `found.wav` in `%APPDATA%\rl-overlay\` (from source: at the project root).
 
-## Utilisation
+## Usage
 
-- **Clic droit** sur la carte : nouvelle session, corriger le MMR ou le pic, mode, historique, taille…
-- **Glisser** pour la déplacer, **molette** pour l'opacité, **double-clic** pour le mode réduit.
-- L'overlay ne s'affiche que quand le jeu est au premier plan (jeu en **plein écran fenêtré** ou fenêtré).
+- **Right-click** the card: new session, fix MMR or peak, mode, history, size…
+- **Drag** to move it, **mouse wheel** for opacity, **double-click** for compact mode.
+- The overlay only shows when the game is in front (play in **borderless windowed** or windowed mode).
 
-## Seuils de rang par saison
+## Rank thresholds per season
 
-Les seuils changent légèrement selon les saisons. Ils sont dans [`ranks.json`](ranks.json) : pour chaque mode, `lows` (MMR le plus bas observé dans chaque division, de Bronze I Div I à Grand Champion III Div IV, puis SSL) et `caps` (le plus haut). Un mode absent du fichier n'affiche simplement pas de rang : le 3v3 et les modes extras sont à ajouter.
+Thresholds shift slightly between seasons. They live in [`ranks.json`](ranks.json): for each mode, `lows` (lowest MMR seen in each division, from Bronze I Div I to Grand Champion III Div IV, then SSL) and `caps` (highest). A mode missing from the file simply shows no rank: 3v3 and extra modes still need to be added.
 
-**Les contributions pour mettre à jour ou compléter ces seuils sont les bienvenues.** Vérifie ensuite avec :
+**Contributions to update or complete these thresholds are welcome.** Then check with:
 
 ```
 node test/rank-check.js
 ```
 
-## Tester sans le jeu
+## Testing without the game
 
-Un faux serveur rejoue des parties (victoires, défaites, jeu libre, rediffusion, groupe…) :
+A fake server replays games (wins, losses, free play, replay, party…):
 
 ```
-node test/fake-stats-api.js [pseudo] [mode] [résultats] [port]
+node test/fake-stats-api.js [name] [mode] [results] [port]
 ```
 
-Les options sont détaillées en tête de `test/fake-stats-api.js`.
+Options are described at the top of `test/fake-stats-api.js`.
 
-## Limites
+## Limitations
 
-- Le MMR exact d'une partie n'est connu qu'à la recherche suivante (le jeu ne l'écrit qu'à ce moment-là).
-- Seuils de rang fournis pour le 1v1 et le 2v2 uniquement.
-- Le lancement via Steam n'a pas été testé.
-- L'installeur pèse environ 130 Mo (Electron) et n'est pas signé.
+- The exact MMR change of a game is only known at your next queue (the game only writes it then).
+- Rank thresholds are provided for 1v1 and 2v2 only.
+- Launching through Steam has not been tested.
+- The installer is about 130 MB (Electron) and is not signed.
 
-## Licence
+## License
 
-Code sous licence [MIT](LICENSE). Les logos de rang (`ranks/`) appartiennent à Epic Games et ne sont pas couverts par cette licence.
+Code under the [MIT](LICENSE) license. The rank icons (`ranks/`) belong to Epic Games and are not covered by this license.
