@@ -58,7 +58,7 @@
   .hero { display: flex; align-items: flex-end; gap: 28px; margin-top: 10px; }
   /* le gain du jour : chiffres remplis par l'image floue teintée au rang, comme sur la carte */
   .gain { font-size: 120px; font-weight: 600; letter-spacing: -.06em; line-height: 1.05; padding: 0 6px 4px 0; margin: -8px 0 -10px;
-    background: url(ranks/texture.png) center / 140% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
+    background: url(ranks/texture.png) center / cover; -webkit-background-clip: text; color: transparent;
     filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
   .hero .side { padding-bottom: 6px; }
   .rec { font-size: 26px; font-weight: 500; letter-spacing: -.04em; } .rec span { color: var(--mute); }
@@ -78,7 +78,7 @@
   .game .sc { font-weight: 500; } .game .who { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .game .me { color: var(--mute); white-space: nowrap; } .game .me b { color: var(--fg); font-weight: 500; }
   /* gain de la partie, même matière que le gros chiffre ; « ≈ » = estimé */
-  .game .dg { font-weight: 600; background: url(ranks/texture.png) center / 300% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
+  .game .dg { font-weight: 600; background: url(ranks/texture.png) center / cover; -webkit-background-clip: text; color: transparent;
     filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
   .tagx { font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
   .empty { color: var(--mute); font-size: 15px; padding: 40px 0; }
