@@ -26,6 +26,8 @@ The app's interface is in French for now.
 
 **Nothing is injected into the game** and nothing goes through a server or an account: the overlay listens to the game's official Stats API (locally) and reads the log file the game writes to disk. All data stays on your PC.
 
+**Light on resources.** Measured during a ranked match (16-thread CPU): about 0.04% CPU, 0% GPU and around 190 MB of its own memory. Task Manager shows closer to 600 MB because that figure also counts memory shared with Windows (Electron, which is Chromium-based).
+
 ## Installation
 
 Requirements: Windows 10/11 and Rocket League (Epic Games or Steam).

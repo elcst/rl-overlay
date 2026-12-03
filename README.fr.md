@@ -24,6 +24,8 @@ Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendan
 
 **Rien n'est injecté dans le jeu** et rien ne passe par un serveur ou un compte : l'overlay écoute la Stats API officielle du jeu (en local) et lit le fichier journal qu'il écrit sur le disque. Toutes les données restent sur le PC.
 
+**Léger.** Mesuré pendant une partie classée (processeur 16 threads) : environ 0,04 % de processeur, 0 % de carte graphique et environ 190 Mo de mémoire propre. Le Gestionnaire des tâches affiche plutôt autour de 600 Mo, car ce chiffre compte aussi la mémoire partagée avec Windows (Electron, basé sur Chromium).
+
 ## Installation
 
 Prérequis : Windows 10/11 et Rocket League (Epic Games ou Steam).
