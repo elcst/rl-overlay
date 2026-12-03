@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Historique RL</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/geist/index.css">
+<style>
+  :root { --bg: #0b0b0b; --tile: #151515; --line: #232323; --fg: #fff; --mute: #8a8a8a; --dim: #2c2c2c; --hue: 46deg; --sat: 1.1;
+    --font: "Geist Variable", "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); font-feature-settings: "tnum"; letter-spacing: -.01em; }
+  body { display: flex; flex-direction: column; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: #262626; border-radius: 5px; }
+
+  /* barre du haut : rang actuel, modes, export */
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 28px; }
+  header img { width: 34px; height: 34px; object-fit: contain; }
+  #now { font-size: 15px; font-weight: 500; } #now span { color: var(--mute); font-weight: 400; margin-left: 8px; }
+  #modes { margin-left: auto; display: flex; gap: 2px; background: var(--tile); border-radius: 10px; padding: 3px; }
+  #modes button { padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--mute); }
+  #modes button.on { background: #262626; color: var(--fg); }
+  #export { font-size: 13px; color: var(--mute); padding: 6px 4px; } #export:hover { color: var(--fg); }
+
+  /* courbe de MMR sur tout l'historique du mode ; le jour sélectionné est surligné */
+  #all { margin: 0 28px 12px; background: var(--tile); border-radius: 16px; padding: 14px 18px 10px; }
+  #all .h { display: flex; align-items: baseline; gap: 14px; font-size: 13px; color: var(--mute); }
+  #all .h b { color: var(--fg); font-weight: 500; font-size: 14px; } #all .h span:last-child { margin-left: auto; }
+  #all .plot { display: grid; grid-template-columns: 40px 1fr; gap: 8px; margin-top: 10px; }
+  #all .yl { position: relative; height: 120px; font-size: 11px; color: var(--mute); text-align: right; }
+  #all .yl span { position: absolute; right: 0; transform: translateY(-50%); }
+  #all .area { position: relative; height: 142px; cursor: crosshair; }
+  #all svg { display: block; width: 100%; height: 120px; overflow: visible; }
+  #all .xl { position: relative; height: 22px; font-size: 11px; color: var(--mute); }
+  #all .xl span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
+  #all .vl { position: absolute; top: 0; height: 120px; width: 1px; background: rgba(255, 255, 255, .25); pointer-events: none; }
+  #all .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .18); pointer-events: none; }
+  #all .tip { position: absolute; transform: translateX(-50%); background: #fff; color: #0b0b0b; border-radius: 10px; padding: 7px 10px; font-size: 13px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
+  #all .tip b { font-weight: 600; } #all .tip small { color: #6b6b6b; font-size: 11.5px; }
+  #all .tip .w { color: #15803d; font-weight: 600; } #all .tip .l { color: #c2410c; font-weight: 600; }
+  footer { padding: 0 28px 14px; font-size: 11px; color: #5c5c5c; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr; gap: 12px; padding: 0 28px 24px; }
+
+  /* liste des jours */
+  #days { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+  .day { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; text-align: left; padding: 13px 16px; border-radius: 14px; background: var(--tile); }
+  .day:hover { background: #1a1a1a; } .day.on { background: #fff; color: #0b0b0b; }
+  .day .d { font-size: 14px; font-weight: 500; } .day .g { font-size: 22px; font-weight: 600; letter-spacing: -.04em; }
+  .day .r { font-size: 12px; color: var(--mute); grid-column: 2; text-align: right; }
+  .day.on .r { color: #6b6b6b; }
+  .dots { display: flex; flex-wrap: wrap; gap: 3px; }
+  .dots i { width: 7px; height: 7px; border-radius: 2px; background: var(--dim); } .dots i.w { background: var(--fg); }
+  .day.on .dots i { background: #d4d4d4; } .day.on .dots i.w { background: #0b0b0b; }
+
+  /* récap du jour */
+  #recap { overflow-y: auto; background: var(--tile); border-radius: 20px; padding: 28px 32px; }
+  .when { font-size: 14px; color: var(--mute); } .when b { color: var(--fg); font-weight: 500; margin-right: 8px; }
+  .hero { display: flex; align-items: flex-end; gap: 28px; margin-top: 10px; }
+  /* le gain du jour : chiffres remplis par l'image floue teintée au rang, comme sur la carte */
+  .gain { font-size: 120px; font-weight: 600; letter-spacing: -.06em; line-height: 1.05; padding: 0 6px 4px 0; margin: -8px 0 -10px;
+    background: url(rl://assets/ranks/texture.png) center / 140% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
+    filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
+  .hero .side { padding-bottom: 6px; }
+  .rec { font-size: 26px; font-weight: 500; letter-spacing: -.04em; } .rec span { color: var(--mute); }
+  .mmr { font-size: 14px; color: var(--mute); margin-top: 4px; } .mmr b { color: var(--fg); font-weight: 500; }
+  .strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 26px; }
+  .strip i { width: 22px; height: 22px; border-radius: 6px; background: var(--dim); } .strip i.w { background: var(--fg); }
+  #curve { display: block; width: 100%; height: 90px; margin-top: 22px; overflow: visible; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
+  .fact { background: var(--bg); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+  .fact .k { font-size: 12px; color: var(--mute); } .fact .v { font-size: 20px; font-weight: 500; letter-spacing: -.03em; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fact .v small { font-size: 13px; color: var(--mute); font-weight: 400; margin-left: 6px; }
+
+  /* parties du jour */
+  .games { margin-top: 26px; }
+  .game { display: grid; grid-template-columns: 52px 22px 44px 64px 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .game .t { color: var(--mute); } .game i { width: 14px; height: 14px; border-radius: 4px; background: var(--dim); } .game i.w { background: var(--fg); }
+  .game .sc { font-weight: 500; } .game .who { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .game .me { color: var(--mute); white-space: nowrap; } .game .me b { color: var(--fg); font-weight: 500; }
+  /* gain de la partie, même matière que le gros chiffre ; « ≈ » = estimé */
+  .game .dg { font-weight: 600; background: url(rl://assets/ranks/texture.png) center / 300% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
+    filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
+  .tagx { font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
+  .empty { color: var(--mute); font-size: 15px; padding: 40px 0; }
+</style>
+</head>
+<body>
+<header><img id="rk" alt="" hidden><div id="now"></div><nav id="modes"></nav><button id="export">Exporter CSV</button></header>
+<section id="all"></section>
+<main><nav id="days"></nav><section id="recap"></section></main>
+<footer>Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. This material is not official and is not endorsed by Epic.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
+const hm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Champion', 'Grand Champion'];
+const rankLabel = r => r.t >= 22 ? 'Supersonic Legend' : `${TIERS[Math.floor((r.t - 1) / 3)]} ${['I', 'II', 'III'][(r.t - 1) % 3]}`;
+// Une soirée qui dépasse minuit reste sur le même jour : la journée de jeu commence à 5 h.
+const dayKey = t => { const d = new Date(t - 5 * 3600e3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function dayName(key) {
+  const today = dayKey(Date.now()), yest = dayKey(Date.now() - 864e5);
+  const date = cap(new Date(key + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  return key === today ? ["Aujourd'hui", date] : key === yest ? ['Hier', date] : [date, ''];
+}
+
+let data = { sessions: [], ranks: [] }, mode = null, selected = null;
+
+// Toutes les parties d'un mode, dans l'ordre, avec le MMR avant/après (±per estimé, correction de session sur la dernière partie).
+function gamesOf(m) {
+  const out = [];
+  for (const s of data.sessions.filter(s => (s.mode || '2v2') === m)) {
+    let mmr = s.startMmr;
+    const a = s.games || [], est = g => (g.r === 'W' ? s.per : -s.per);
+    // Vrai gain quand le jeu l'a donné (g.gain), sinon ±per. L'écart restant avec le total réel de la session
+    // va sur la dernière partie estimée.
+    const rest = a.reduce((x, g) => x + est(g), 0) + (s.fix || 0) - a.reduce((x, g) => x + (g.gain ?? est(g)), 0);
+    const lastEst = a.findLastIndex(g => g.gain == null);
+    a.forEach((g, i) => {
+      const d = (g.gain ?? est(g)) + (i === lastEst ? rest : 0);
+      out.push({ ...g, t: g.t || s.startedAt, d, real: g.gain != null, before: mmr, after: mmr == null ? null : mmr + d });
+      if (mmr != null) mmr += d;
+    });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+function daysOf(m) {
+  const map = new Map();
+  for (const g of gamesOf(m)) { const k = dayKey(g.t); if (!map.has(k)) map.set(k, []); map.get(k).push(g); }
+  return [...map].map(([key, games]) => ({ key, games, w: games.filter(g => g.r === 'W').length, gain: games.reduce((a, g) => a + g.d, 0) })).reverse();
+}
+const dots = games => games.map(g => `<i${g.r === 'W' ? ' class="w"' : ''} title="${hm(g.t)}"></i>`).join('');
+
+// Courbe de tout l'historique du mode : axes (MMR à gauche, dates en bas), survol = point + infos de la partie.
+let allG = [];
+function renderAll() {
+  const g = allG = gamesOf(mode).filter(x => x.after != null);
+  if (g.length < 2) { $('all').hidden = true; return; }
+  $('all').hidden = false;
+  const pts = g.map(x => x.after), mn = Math.min(...pts), mx = Math.max(...pts), W = 1000, H = 120;
+  const lo = Math.floor(mn / 50) * 50, hi = Math.ceil(mx / 50) * 50;
+  const X = i => (i * W / (g.length - 1)), Y = v => H - (v - lo) / (hi - lo || 1) * H;
+  const line = pts.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+  const idx = g.map((x, i) => dayKey(x.t) === selected ? i : -1).filter(i => i >= 0);
+  const band = idx.length ? `<rect x="${X(Math.max(0, idx[0] - .5)).toFixed(1)}" y="0" width="${Math.max(6, X(idx.at(-1) + .5) - X(idx[0] - .5)).toFixed(1)}" height="${H}" fill="#fff" opacity=".06"/>` : '';
+  // graduations : tous les 50 MMR (au plus 5), et une date au début de chaque jour (espacées)
+  const step = Math.max(50, Math.ceil((hi - lo) / 4 / 50) * 50), ys = [];
+  for (let v = lo; v <= hi; v += step) ys.push(v);
+  const grid = ys.map(v => `<line x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#fff" opacity=".06"/>`).join('');
+  const yl = ys.map(v => `<span style="top:${(Y(v) / H * 100).toFixed(2)}%">${v}</span>`).join('');
+  const xs = []; let lastX = -1e9;
+  g.forEach((x, i) => { if (i && dayKey(x.t) === dayKey(g[i - 1].t)) return; const px = X(i) / W * 100; if (px - lastX < 9) return; lastX = px;
+    xs.push(`<span style="left:${px.toFixed(2)}%">${new Date(x.t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>`); });
+  $('all').innerHTML = `<div class="h"><b>Toute ta courbe ${esc(mode)}</b><span>${g.length} parties</span><span>min ${mn} · max ${mx}</span><span>${pts[0]} → ${pts.at(-1)} MMR</span></div>
+    <div class="plot"><div class="yl">${yl}</div><div class="area">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${band}<polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+      <i class="vl" hidden></i><i class="dot" hidden></i><div class="tip" hidden></div><div class="xl">${xs.join('')}</div></div></div>`;
+  const area = $('all').querySelector('.area'), vl = area.querySelector('.vl'), dot = area.querySelector('.dot'), tip = area.querySelector('.tip');
+  area.onmousemove = e => {
+    const r = area.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (g.length - 1)), x = g[i];
+    const px = X(i) / W * r.width, py = Y(x.after) / H * (r.height - 22);
+    vl.hidden = dot.hidden = tip.hidden = false;
+    vl.style.left = dot.style.left = px + 'px'; dot.style.top = py + 'px';
+    const d = new Date(x.t), when = cap(d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })) + ' · ' + hm(x.t);
+    tip.innerHTML = `<b>${x.after}</b> MMR <span class="${x.r === 'W' ? 'w' : 'l'}">${x.real ? '' : '≈'}${signed(x.d)}</span><br><small>${when} · ${x.r === 'W' ? 'Victoire' : 'Défaite'}${x.us != null ? ` ${x.us}–${x.them}` : ''}</small>`;
+    tip.style.left = Math.min(Math.max(px, 70), r.width - 70) + 'px'; tip.style.top = Math.max(py - 54, -6) + 'px';
+  };
+  area.onmouseleave = () => { vl.hidden = dot.hidden = tip.hidden = true; };
+}
+function render() {
+  const modes = ['1v1', '2v2', '3v3'].filter(m => data.sessions.some(s => (s.mode || '2v2') === m && s.games?.length));
+  if (!modes.includes(mode)) mode = modes.includes('2v2') ? '2v2' : modes[0] || '2v2';
+  $('modes').innerHTML = modes.map(m => `<button data-m="${m}" class="${m === mode ? 'on' : ''}">${m}</button>`).join('');
+
+  const r = (data.ranks || []).find(x => x.mode === mode);
+  $('rk').hidden = !r?.rank; if (r?.rank) $('rk').src = `rl://assets/ranks/${r.rank.t}.webp`;
+  $('now').innerHTML = r ? `${r.rank ? esc(rankLabel(r.rank)) : mode}<span>${r.mmr != null ? `${r.mmr} MMR` : ''}${r.peak != null ? ` · pic ${r.peak}` : ''}</span>` : '';
+  // Même teinte que la carte : l'image est bleue, on la tourne vers la couleur du rang.
+  const f = r?.rank ? Math.min(7, Math.floor((r.rank.t - 1) / 3)) : 5;
+  const [hue, sat] = [[170, 1], [0, 0], [190, 1.1], [-30, 1], [0, 1], [46, 1.1], [140, 1.1], [0, 0]][f];
+  document.documentElement.style.setProperty('--hue', hue + 'deg'); document.documentElement.style.setProperty('--sat', sat);
+
+  const days = daysOf(mode);
+  if (!days.some(d => d.key === selected)) selected = days[0]?.key ?? null;
+  $('days').innerHTML = days.map(d => `<button class="day${d.key === selected ? ' on' : ''}" data-k="${d.key}">
+    <span class="d">${esc(dayName(d.key)[0])}</span><span class="g">${signed(d.gain)}</span>
+    <span class="dots">${dots(d.games)}</span><span class="r">${d.w}V ${d.games.length - d.w}D</span></button>`).join('');
+  renderRecap(days.find(d => d.key === selected));
+  renderAll();
+}
+
+function renderRecap(d) {
+  if (!d) { $('recap').innerHTML = `<div class="empty">Aucune partie en ${esc(mode)} pour l'instant.</div>`; return; }
+  const g = d.games, l = g.length - d.w, [title, sub] = dayName(d.key);
+  const first = g[0].before, last = g.at(-1).after;
+  // meilleure série de victoires, coéquipier le plus joué, MVP
+  let best = 0, run = 0; for (const x of g) { run = x.r === 'W' ? run + 1 : 0; best = Math.max(best, run); }
+  const mates = {}; for (const x of g) for (const m of x.mates || []) { const o = mates[m.name] ??= { n: 0, w: 0 }; o.n++; if (x.r === 'W') o.w++; }
+  const top = Object.entries(mates).sort((a, b) => b[1].n - a[1].n)[0];
+  const mvp = g.filter(x => x.mvp).length;
+  const goals = g.reduce((a, x) => a + (x.me?.goals || 0), 0);
+  const facts = [
+    ['Meilleure série', best ? `${best} victoire${best > 1 ? 's' : ''}` : '—'],
+    top && top[1].n > 1 ? ['Coéquipier du jour', `${esc(top[0])}<small>${top[1].w}V ${top[1].n - top[1].w}D</small>`] : ['Buts marqués', `${goals}`],
+    ['MVP', `${mvp}<small>sur ${d.w} victoire${d.w > 1 ? 's' : ''}</small>`],
+  ];
+  // courbe du MMR sur la journée
+  const pts = first != null ? [first, ...g.map(x => x.after)] : [];
+  let curve = '';
+  if (pts.length > 2) {
+    const mn = Math.min(...pts), mx = Math.max(...pts), W = 1000, H = 90, y = v => (mx === mn ? H / 2 : H - 6 - (v - mn) / (mx - mn) * (H - 12));
+    const P = pts.map((v, i) => `${(i * W / (pts.length - 1)).toFixed(1)},${y(v).toFixed(1)}`);
+    curve = `<svg id="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${P.join(' ')}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  $('recap').innerHTML = `
+    <div class="when"><b>${esc(title)}</b>${esc(sub)}</div>
+    <div class="hero"><div class="gain">${signed(d.gain)}</div><div class="side">
+      <div class="rec">${d.w} victoire${d.w > 1 ? 's' : ''} <span>· ${l} défaite${l > 1 ? 's' : ''}</span></div>
+      <div class="mmr">${first != null ? `<b>${first}</b> → <b>${last}</b> MMR` : 'MMR de départ inconnu'}</div></div></div>
+    <div class="strip">${dots(g)}</div>${curve}
+    <div class="facts">${facts.map(([k, v]) => `<div class="fact"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>
+    <div class="games">${[...g].reverse().map(x => `<div class="game">
+      <span class="t">${hm(x.t)}</span><i${x.r === 'W' ? ' class="w"' : ''}></i>
+      <span class="dg" title="${x.real ? 'Vrai gain lu dans le jeu' : 'Estimation'}">${x.real ? '' : '≈'}${signed(x.d)}</span>
+      <span class="sc">${x.us != null ? `${x.us}–${x.them}` : x.r === 'W' ? 'Victoire' : 'Défaite'}</span>
+      <span class="who">${(x.mates || []).map(m => esc(m.name)).join(', ') || (x.manual ? 'Ajoutée à la main' : '')}${x.ot ? '<span class="tagx">Prolongation</span>' : ''}${x.left ? '<span class="tagx">Quittée</span>' : x.ff ? '<span class="tagx">Abandon</span>' : ''}${x.mvp ? '<span class="tagx">MVP</span>' : ''}</span>
+      <span class="me">${x.me ? `<b>${x.me.goals}</b> but${x.me.goals > 1 ? 's' : ''} · <b>${x.me.assists}</b> passe${x.me.assists > 1 ? 's' : ''} · <b>${x.me.saves}</b> arrêt${x.me.saves > 1 ? 's' : ''}` : ''}</span></div>`).join('')}</div>`;
+}
+
+$('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) { mode = m; selected = null; render(); } });
+$('days').addEventListener('click', e => { const k = e.target.closest('.day')?.dataset.k; if (k) { selected = k; render(); } });
+
+// Export : toutes les parties, tous modes. Les cellules qui commencent par = + - @ sont neutralisées (formules Excel).
+function buildCsv() {
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const rows = [['Date', 'Heure', 'Mode', 'Résultat', 'Score', 'MMR après', 'Buts', 'Passes', 'Arrêts', 'MVP', 'Coéquipiers', 'Adversaires']];
+  for (const m of ['1v1', '2v2', '3v3']) for (const g of gamesOf(m)) rows.push([
+    new Date(g.t).toLocaleDateString('fr-FR'), hm(g.t), m, g.r === 'W' ? 'Victoire' : 'Défaite', g.us != null ? `${g.us} à ${g.them}` : '', g.after ?? '',
+    g.me?.goals ?? '', g.me?.assists ?? '', g.me?.saves ?? '', g.mvp ? 'oui' : '', (g.mates || []).map(p => p.name).join(', '), (g.opps || []).map(p => p.name).join(', ')]);
+  return rows.map(r => r.map(cell).join(';')).join('\r\n');
+}
+$('export').addEventListener('click', () => hist.exportCsv(buildCsv()));
+
+async function load() { data = await hist.get(); render(); }
+hist.onChange(load);
+load();
+</script>
+</body>
+</html>

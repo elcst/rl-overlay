@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>RL Overlay</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/geist/index.css">
+<style>
+  :root {
+    --card: #111; --fg: #fff; --mute: #8c8c8c; --up: #22C55E; --down: #F97316; --gold: #FACC15;
+    --font: "Geist Variable", "Segoe UI", system-ui, sans-serif;
+    --hue: 46deg; --sat: 1.1;   /* teinte de l'image selon le rang (renderRank) */
+  }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  body { font-family: var(--font); color: var(--fg); font-feature-settings: "tnum"; }
+  #card {
+    position: absolute; left: 16px; top: 12px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 12px;
+    padding: 7px 18px 7px 7px; min-height: 74px;
+    border-radius: 16px; background: var(--card);
+    cursor: grab;
+  }
+  #card:active { cursor: grabbing; }
+  #card:not(.ranked) { padding-left: 18px; }
+  .txt { position: relative; }
+  /* chiffres remplis par l'image floue (ranks/texture.png), teintée à la couleur du rang */
+  #mmr { display: inline-block; font-size: 32px; font-weight: 600; letter-spacing: -.05em; line-height: .95;
+    background: url(rl://assets/ranks/texture.png) center / 160% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
+    filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
+  #mmr .est { font-size: 17px; font-weight: 400; vertical-align: 6px; margin-right: 2px; }
+  .s { display: flex; align-items: center; font-size: 11px; color: var(--mute); margin-top: 5px; letter-spacing: -.01em; white-space: nowrap; }
+  #amt { font-weight: 500; color: var(--fg); margin-right: 8px; }
+  #wl { display: flex; gap: 3px; }
+  #mode { margin-left: 8px; }
+  #dot { width: 4px; height: 4px; border-radius: 50%; background: #ef4444; margin-left: 4px; }
+  #dot.on { background: var(--up); }
+  #dot.warn { background: #f59e0b; }
+  #sub { display: none; font-weight: 500; font-size: 13px; color: var(--mute); white-space: nowrap; }
+  /* message à la place des chiffres : avertissement ou « clic droit pour démarrer » */
+  #card.msg .txt { display: none; }
+  #card.msg #sub { display: block; }
+  #card.warn #sub { color: #f59e0b; }
+
+  /* tuile : image floue teintée + logo du rang (ranks/<tier>.webp, 1 = Bronze I … 22 = SSL), sinon badge dessiné */
+  #rank { display: none; position: relative; flex: none; width: 46px; height: 60px; border-radius: 10px; overflow: hidden; place-items: center; }
+  #card.ranked #rank { display: grid; }
+  #rank::before { content: ""; position: absolute; inset: 0; background: url(rl://assets/ranks/texture.png) center / cover, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */
+    filter: hue-rotate(var(--hue)) saturate(calc(var(--sat) * 1.2)) brightness(.78) contrast(1.1); }
+  #rank img, #rank svg { position: relative; width: 32px; height: 32px; object-fit: contain; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .55)); }
+  #rank.img svg, #rank:not(.img) img { display: none; }
+  #rkt { font: 800 13px var(--font); letter-spacing: -.02em; }
+  /* vrai MMR au niveau de ton pic (ou au-dessus) : chiffres dorés */
+  #card.peak #mmr { background: none; color: var(--gold); filter: none; }
+  #rankpop.peak #rpk { color: var(--gold); }
+
+  /* vrai gain de la dernière partie : apparaît au-dessus du gain de session */
+  #gain { position: absolute; right: 0; top: 2px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; }
+  #gain.up { color: var(--up); } #gain.down { color: var(--down); }
+  #gain.show { animation: gainPop 4.5s ease forwards; }
+  @keyframes gainPop { 0% { opacity: 0; transform: translateY(4px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+  /* rank up / div up / nouveau pic : couvre la carte quelques secondes */
+  #rankpop { position: absolute; inset: 0; border-radius: inherit; display: flex; align-items: center; justify-content: center; text-align: center; gap: 12px;
+    background: #111; opacity: 0; pointer-events: none; }
+  #rankpop img { display: none; width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .5)); }
+  #rpk { font-size: 11px; font-weight: 500; color: var(--mute); }
+  #rankpop.up #rpk { color: var(--up); } #rankpop.down #rpk { color: var(--down); }
+  #rpn { font-size: 15px; font-weight: 600; letter-spacing: -.03em; margin-top: 1px; white-space: nowrap; }
+  #rankpop.show { animation: rankPop 5.5s ease forwards; }
+  @keyframes rankPop { 0% { opacity: 0; transform: scale(.96); } 6%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes gainPop { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes rankPop { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
+  }
+
+  /* mode réduit : juste le gain de session */
+  body.compact #card { min-height: 0; padding: 9px 16px; border-radius: 999px; }
+  body.compact #rank, body.compact #mmr, body.compact #wl, body.compact #mode { display: none !important; }
+  body.compact .s { margin: 0; } body.compact #amt { font-size: 22px; font-weight: 600; letter-spacing: -.04em; margin: 0; }
+  body.compact #amt.up { color: var(--up); } body.compact #amt.down { color: var(--down); }
+
+  #ask { display: none; width: 100%; flex-direction: column; gap: 6px; cursor: default; }
+  #card.asking { width: 356px; }
+  #card.asking { padding-left: 18px; }
+  #card.asking .txt, #card.asking #rank, #card.asking #sub { display: none !important; }
+  #card.asking #ask { display: flex; }
+  #askl { font-size: 12px; font-weight: 600; color: var(--mute); }
+  .row { display: flex; gap: 8px; }
+  #askv {
+    flex: 1; min-width: 0; font: 600 16px var(--font); color: var(--fg);
+    background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 10px; padding: 7px 10px; outline: none;
+  }
+  #askv:focus { border-color: rgba(255, 255, 255, .35); }
+  #ask button {
+    font: 600 13px var(--font); color: #0b0b0d; background: var(--fg);
+    border: 0; border-radius: 10px; padding: 0 14px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="card">
+  <div id="rank">
+    <img id="rkimg" alt="">
+    <svg id="rksvg" viewBox="0 0 40 44">
+      <defs><linearGradient id="rkg" x1="0" y1="0" x2="0" y2="1"><stop id="rk1" offset="0"/><stop id="rk2" offset="1"/></linearGradient></defs>
+      <path d="M20 1.5 L37.5 8.5 V23.5 C37.5 33.5 29.5 39.5 20 42.5 C10.5 39.5 2.5 33.5 2.5 23.5 V8.5 Z" fill="url(#rkg)" stroke="rgba(255,255,255,.45)" stroke-width="1.2"/>
+      <path d="M20 6 L33 11.2 V23 C33 30.6 27.2 35.4 20 37.8 C12.8 35.4 7 30.6 7 23 V11.2 Z" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1"/>
+      <text id="rkt" x="20" y="27" text-anchor="middle"></text>
+    </svg>
+  </div>
+  <div class="txt"><span id="mmr"></span><span id="gain"></span>
+    <div class="s"><span id="amt">+0</span><span id="wl"><span id="w">0W</span><span id="l">0L</span></span><span id="mode"></span><span id="dot" title="Connexion au jeu"></span></div>
+  </div>
+  <div id="sub">Clic droit pour démarrer</div>
+  <div id="rankpop"><img id="rpimg" alt=""><div><div id="rpk"></div><div id="rpn"></div></div></div>
+  <form id="ask" autocomplete="off">
+    <label id="askl" for="askv"></label>
+    <div class="row"><input id="askv"><button type="submit">OK</button></div>
+  </form>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let asking = null;
+
+// Tier du jeu : 1–3 Bronze, 4–6 Silver … 19–21 Grand Champion, 22 Supersonic Legend.
+const RANKS = [
+  ['Bronze', '#e0a06a', '#7a4321', '#fff'], ['Silver', '#eef2f7', '#8a94a3', '#2b2f36'],
+  ['Gold', '#ffe08a', '#b07d16', '#3a2a05'], ['Platinum', '#9cf0f2', '#2a8f99', '#073a3f'],
+  ['Diamond', '#9cc6ff', '#1f55c7', '#fff'], ['Champion', '#e2bdff', '#7b2fd0', '#fff'],
+  ['Grand Champion', '#ffa3a3', '#b51d2a', '#fff'], ['Supersonic Legend', '#ffffff', '#b8c0cc', '#2b2f36'],
+];
+const rankName = t => t >= 22 ? RANKS[7][0] : `${RANKS[Math.floor((t - 1) / 3)][0]} ${['I', 'II', 'III'][(t - 1) % 3]}`;
+// Relance une animation CSS même si elle tourne encore.
+function replay(el, cls) { el.classList.remove('show'); el.className = cls; void el.offsetWidth; el.classList.add('show'); }
+rl.onPop(p => {
+  if (p.gain != null) {
+    $('gain').textContent = `${p.gain >= 0 ? '+' : '−'}${Math.abs(p.gain)}`;
+    $('gain').title = 'Vrai gain de la dernière partie';
+    replay($('gain'), p.gain >= 0 ? 'up' : 'down');
+  }
+  const shows = [];
+  // Seulement les changements de rang : la division n'est pas affichée.
+  if (p.rank && p.rank.to.t !== p.rank.from.t) {
+    const up = p.rank.to.t > p.rank.from.t;
+    shows.push([p.rank.to.t, up ? 'RANK UP' : 'RANK DOWN', rankName(p.rank.to.t), up ? 'up' : 'down']);
+  }
+  if (p.peak) shows.push([p.peak.rank?.t, 'NOUVEAU PIC', `${p.peak.mmr} MMR`, 'peak']);
+  // L'un après l'autre si une même recherche fait monter de rang et battre le pic.
+  shows.forEach(([t, k, n, cls], i) => setTimeout(() => {
+    $('rpimg').style.visibility = t ? '' : 'hidden';
+    if (t) $('rpimg').src = `rl://assets/ranks/${t}.webp`;
+    $('rpk').textContent = k[0] + k.slice(1).toLowerCase(); $('rpn').textContent = n;
+    replay($('rankpop'), cls);
+  }, i * 5600));
+});
+function renderRank(r) {
+  const t = r?.t;
+  $('card').classList.toggle('ranked', t > 0);
+  if (!(t > 0)) return;
+  const f = Math.min(7, Math.floor((t - 1) / 3)), div = (t - 1) % 3;
+  const [, c1, c2, fg] = RANKS[f];
+  // L'image est bleue : rotation de teinte vers la couleur du rang (Bronze … SSL), gris pour Silver et SSL.
+  const [hue, sat] = [[170, 1], [0, 0], [190, 1.1], [-30, 1], [0, 1], [46, 1.1], [140, 1.1], [0, 0]][f];
+  document.documentElement.style.setProperty('--hue', hue + 'deg'); document.documentElement.style.setProperty('--sat', sat);
+  $('rk1').setAttribute('stop-color', c1); $('rk2').setAttribute('stop-color', c2);
+  $('rkt').textContent = f === 7 ? '★' : ['I', 'II', 'III'][div];
+  $('rkt').setAttribute('fill', fg);
+  $('rank').title = rankName(t);
+  const src = `rl://assets/ranks/${t}.webp`;
+  if ($('rkimg').getAttribute('src') !== src) { $('rank').classList.remove('img'); $('rkimg').src = src; }
+}
+// Logo officiel s'il a été placé dans ranks/, sinon on garde le badge dessiné.
+$('rkimg').onload = () => $('rank').classList.add('img');
+$('rkimg').onerror = () => $('rank').classList.remove('img');
+
+function render(s) {
+  renderRank(s.rank);
+  const d = s.games.reduce((a, g) => a + (g === 'W' ? s.per : -s.per), 0) + s.fix;
+  const w = s.games.filter(g => g === 'W').length, l = s.games.length - w;
+  const mmr = s.start != null ? s.start + d : null;
+
+  document.body.classList.toggle('compact', !!s.compact);
+  $('amt').textContent = (d >= 0 ? '+' : '−') + Math.abs(d);
+  $('amt').className = (s.games.length === 0 && !s.fix ? '' : d < 0 ? 'down' : d > 0 ? 'up' : '');
+  $('mmr').innerHTML = mmr == null ? '?' : `${s.est ? '<span class="est">≈</span>' : ''}${mmr}`;
+  $('mmr').title = s.est ? 'Estimation : confirmée à ta prochaine recherche de partie' : s.peak != null ? `Pic ${s.mode} : ${s.peak} MMR` : '';
+  $('w').textContent = `${w}W`; $('l').textContent = `${l}L`;
+  // Pas de données : un message remplace les chiffres.
+  const msg = s.warn ? `⚠ ${s.warn}` : mmr == null && !s.games.length ? 'Clic droit pour démarrer' : '';
+  $('sub').textContent = msg;
+  $('card').classList.toggle('msg', !!msg);
+  $('mode').textContent = s.mode || '';
+  $('dot').classList.toggle('on', !!s.connected);
+  $('dot').classList.toggle('warn', !!s.warn);
+  $('dot').title = s.warn ? (s.warn.startsWith('Stats') ? 'Remets PacketSendRate=30 et Port=49123 dans DefaultStatsAPI.ini, puis relance le jeu'
+    : `« ${s.name} » introuvable parmi les joueurs : vérifie ton pseudo (clic droit)`) : 'Connexion au jeu';
+  $('card').classList.toggle('warn', !!s.warn);
+  $('card').classList.toggle('peak', !s.warn && !s.est && mmr != null && s.peak != null && mmr >= s.peak);   // doré seulement sur un vrai MMR
+}
+
+// ----- saisie (pseudo / MMR) -----
+const LABELS = {
+  name: () => 'Ton pseudo en jeu',
+  start: m => `Ton MMR ${m} actuel (nouvelle session)`,
+  fix: m => `Ton vrai MMR ${m} actuel`,
+  peak: m => `Ton pic de MMR ${m} cette saison`,
+};
+rl.onAsk((kind, mode) => {
+  asking = kind;
+  $('askl').textContent = LABELS[kind](mode || '');
+  $('askv').value = '';
+  $('askv').inputMode = kind === 'name' ? 'text' : 'numeric';
+  $('card').classList.add('asking');
+  setTimeout(() => $('askv').focus(), 30);
+});
+$('ask').addEventListener('submit', e => {
+  e.preventDefault();
+  rl.answer(asking, $('askv').value);
+  $('card').classList.remove('asking'); asking = null;
+});
+$('askv').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { $('card').classList.remove('asking'); asking = null; }
+});
+
+// ----- déplacement, menu, opacité -----
+let drag = null;
+$('card').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || e.target.closest('#ask')) return;
+  drag = true;
+  rl.dragStart();
+  $('card').setPointerCapture(e.pointerId);
+});
+$('card').addEventListener('pointermove', () => { if (drag) rl.drag(); });
+$('card').addEventListener('dblclick', e => { if (!e.target.closest('#ask')) rl.toggleCompact(); });
+const endDrag = () => { if (drag) { drag = null; rl.dragEnd(); } };
+$('card').addEventListener('pointerup', endDrag);
+$('card').addEventListener('pointercancel', endDrag);
+window.addEventListener('contextmenu', e => { e.preventDefault(); rl.menu(); });
+$('card').addEventListener('wheel', e => { e.preventDefault(); rl.opacityStep(e.deltaY < 0 ? .05 : -.05); }, { passive: false });
+
+rl.onState(render);
+rl.ready();
+</script>
+</body>
+</html>

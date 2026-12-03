@@ -1,0 +1,66 @@
+{
+  "name": "rl-overlay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Overlay de session Rocket League (Stats API officielle)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "install-electron",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.2.8",
+    "@fontsource-variable/geist-mono": "5.2.7",
+    "@fontsource-variable/inter": "5.1.0",
+    "koffi": "2.9.0"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "26.18.0"
+  },
+  "allowScripts": {
+    "electron@45.3.2": true,
+    "koffi@2.9.0": true
+  },
+  "build": {
+    "appId": "rl-overlay.desktop",
+    "productName": "RL Overlay",
+    "executableName": "RL Overlay",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "rank.js",
+      "ranks.json",
+      "preload.js",
+      "preload-history.js",
+      "index.html",
+      "history.html",
+      "found.html",
+      "package.json",
+      "ranks/*",
+      "!found.wav",
+      "!test/**",
+      "!tools/**",
+      "!dist/**",
+      "!*.vbs",
+      "!*.bat",
+      "!*.ps1",
+      "!*.md"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "RL Overlay"
+    }
+  },
+  "license": "MIT",
+  "author": "elcst"
+}
