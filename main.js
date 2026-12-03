@@ -14,7 +14,10 @@ const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 const SCALES = [0.7, 0.85, 1, 1.25, 1.5];
 const HIDE_KEY = 'CommandOrControl+Shift+O';
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// RL_USER_DATA : dossier de données à part (tests), pour ne jamais toucher au vrai historique.
+if (process.env.RL_USER_DATA) app.setPath('userData', path.resolve(process.env.RL_USER_DATA));
+// Déjà lancé : on sort tout de suite, avant de lire ou réécrire session.json.
+if (!app.requestSingleInstanceLock()) process.exit(0);
 // Une fenêtre couverte par le jeu doit quand même se dessiner (sinon l'historique reste invisible).
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
@@ -24,7 +27,7 @@ const MODES = ['1v1', '2v2', '3v3'];
 // Une session en cours par mode : { start, games: ['W'|'L'], details: [...], fix, startedAt }
 let S = {
   name: '', per: 9, opacity: 1, x: null, y: null, lastGuid: null,
-  scale: 1, compact: false, onlyGame: true,
+  scale: 1, compact: false, onlyGame: true, side: 'left',   // side : bord de l'écran où la carte est ancrée (anchor)
   showRank: true, rank: {},  // rank : ancien tier lu dans Launch.log (plus utilisé)
   peak: {},                   // pic de vrai MMR par mode
   mode: '2v2',       // mode affiché (détecté automatiquement en début de match)
@@ -163,9 +166,11 @@ function applyLayout() {
   if (!win || win.isDestroyed()) return;
   const [w, h] = BASE[S.compact ? 'compact' : 'full'];
   const sc = S.scale || 1;
+  const b = win.getBounds(), nw = Math.ceil(w * sc);
   win.setResizable(true);
-  win.setSize(Math.ceil(w * sc), Math.ceil(h * sc));
+  win.setSize(nw, Math.ceil(h * sc));
   win.setResizable(false);
+  if (S.side === 'right') win.setPosition(b.x + b.width - nw, b.y);   // carte ancrée à droite : son bord droit ne bouge pas
   win.webContents.setZoomFactor(sc);
   push();
 }
@@ -257,7 +262,7 @@ function createWindow() {
 }
 
 // ---------- messages de l'interface ----------
-ipcMain.on('ready', push);
+ipcMain.on('ready', () => { if (win && S.side) win.webContents.send('side', S.side); push(); });
 // déplacement : on suit le curseur à l'écran (marche quelle que soit la taille choisie)
 let dragFrom = null;
 ipcMain.on('drag-start', () => {
@@ -269,7 +274,31 @@ ipcMain.on('drag', () => {
   const c = screen.getCursorScreenPoint();
   win.setPosition(dragFrom.w[0] + c.x - dragFrom.c.x, dragFrom.w[1] + c.y - dragFrom.c.y);
 });
-ipcMain.on('drag-end', () => { dragFrom = null; if (!win) return; [S.x, S.y] = win.getPosition(); save(); });
+ipcMain.on('drag-end', () => { dragFrom = null; if (!win) return; [S.x, S.y] = win.getPosition(); anchor(); save(); });
+
+// Côté d'ancrage : la fenêtre est plus large que la carte. Près du bord droit, la carte s'aligne à droite de sa fenêtre
+// et s'élargit vers la gauche (saisie du pseudo, avertissement, vrai gain), sinon elle sortirait de l'écran.
+// La fenêtre est aussi gardée dans l'écran.
+let cardW = 0;
+function anchor() {
+  if (!win || win.isDestroyed() || !cardW) return;
+  const sc = S.scale || 1, m = 16 * sc, cw = cardW * sc;
+  const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
+  const left = S.side === 'right' ? b.x + b.width - m - cw : b.x + m;   // bord gauche de la carte à l'écran
+  const side = left + cw / 2 > wa.x + wa.width / 2 ? 'right' : 'left';
+  let x = side === 'right' ? left + cw + m - b.width : left - m;       // même place pour la carte après le changement de côté
+  x = Math.round(Math.min(Math.max(x, wa.x), wa.x + wa.width - b.width));
+  const y = Math.round(Math.min(Math.max(b.y, wa.y), wa.y + wa.height - b.height));
+  if (x !== b.x || y !== b.y) win.setPosition(x, y);
+  if (side !== S.side) S.side = side;
+  win.webContents.send('side', S.side);
+  [S.x, S.y] = win.getPosition(); save();
+}
+ipcMain.on('card-width', (_e, w) => {
+  const first = !cardW;
+  cardW = +w || 0;
+  if (first) anchor();   // au démarrage seulement : ensuite le côté ne change qu'en déplaçant la carte
+});
 ipcMain.on('toggle-compact', toggleCompact);
 ipcMain.on('opacity-step', (_e, d) => setOpacity((S.opacity || 1) + d));
 ipcMain.on('answer', (_e, kind, raw) => {

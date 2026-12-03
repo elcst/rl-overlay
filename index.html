@@ -20,6 +20,8 @@
     cursor: grab;
   }
   #card:active { cursor: grabbing; }
+  /* près du bord droit de l'écran : la carte s'aligne à droite et s'élargit vers la gauche */
+  body.right #card { left: auto; right: 16px; }
   #card:not(.ranked) { padding-left: 18px; }
   .txt { position: relative; }
   /* chiffres remplis par l'image floue (ranks/texture.png), teintée à la couleur du rang */
@@ -238,6 +240,9 @@ $('card').addEventListener('pointercancel', endDrag);
 window.addEventListener('contextmenu', e => { e.preventDefault(); rl.menu(); });
 $('card').addEventListener('wheel', e => { e.preventDefault(); rl.opacityStep(e.deltaY < 0 ? .05 : -.05); }, { passive: false });
 
+rl.onSide(s => document.body.classList.toggle('right', s === 'right'));
+// largeur de la carte (hors saisie) : sert à choisir le côté d'ancrage
+new ResizeObserver(() => { if (!asking) rl.cardWidth($('card').offsetWidth); }).observe($('card'));
 rl.onState(render);
 rl.ready();
 </script>
