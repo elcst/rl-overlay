@@ -8,6 +8,7 @@ const { StringDecoder } = require('string_decoder');
 const { execFile } = require('child_process');
 
 const PORT = +process.env.RL_STATS_PORT || 49123;   // Port= dans TAGame\Config\DefaultStatsAPI.ini (RL_STATS_PORT : tests)
+const ICON = path.join(__dirname, 'build', 'icon.png');   // icône de l'appli (fenêtres, barre des tâches)
 const BASE = { full: [400, 150], compact: [210, 96] };   // taille de fenêtre à 100 %
 const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 const SCALES = [0.7, 0.85, 1, 1.25, 1.5];
@@ -231,6 +232,7 @@ function createWindow() {
   const wa = screen.getPrimaryDisplay().workArea;
   const [bw, bh] = BASE[S.compact ? 'compact' : 'full'];
   win = new BrowserWindow({
+    icon: ICON,
     width: Math.ceil(bw * (S.scale || 1)), height: Math.ceil(bh * (S.scale || 1)),
     x: S.x ?? wa.x + 8, y: S.y ?? wa.y + 8,
     frame: false, transparent: true, backgroundColor: '#00000000',
@@ -597,6 +599,7 @@ function openHistory() {
   const front = () => { if (histWin.isMinimized()) histWin.restore(); histWin.show(); histWin.setAlwaysOnTop(true); histWin.focus(); histWin.setAlwaysOnTop(false); };
   if (histWin && !histWin.isDestroyed()) return front();
   histWin = new BrowserWindow({
+    icon: ICON,
     width: 1220, height: 760, minWidth: 820, minHeight: 500,
     title: 'Historique RL', backgroundColor: '#0e0e11', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload-history.js'), contextIsolation: true, nodeIntegration: false },

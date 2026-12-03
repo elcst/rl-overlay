@@ -40,6 +40,7 @@
       "history.html",
       "found.html",
       "package.json",
+      "build/icon.png",
       "ranks/*",
       "!found.wav",
       "!test/**",
@@ -51,7 +52,8 @@
       "!*.md"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,
