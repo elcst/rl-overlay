@@ -6,6 +6,8 @@ Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendan
 
 > Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. This material is not official and is not endorsed by Epic.
 >
+> Des parties des supports utilisés sont des marques déposées et/ou des travaux soumis aux droits d’auteur d’Epic Games, Inc. Tous droits réservés par Epic. Ce produit n’est pas officiel et n’a pas l'approbation d'Epic.
+>
 > Projet de fan gratuit et non commercial (pas de vente, pas de pub, pas de dons), conformément à la [politique de contenu de fans d'Epic Games](https://legal.epicgames.com/epicgames/fan-art-policy). Les logos de rang sont inclus à ce titre et seront retirés si Epic le demande.
 
 <p align="center"><img src="docs/card.gif" alt="Card"> <img src="docs/banner.png" alt="Match found" width="360"></p>
