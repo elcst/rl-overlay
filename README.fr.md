@@ -34,10 +34,11 @@ Avec [Node.js](https://nodejs.org) (LTS) : lance `Lancer.bat` (installe les dép
 
 ### Son
 
-Le son du bandeau « Partie trouvée » est [Game Console Start Up Sound](https://freesound.org/s/580904/) par bolekkowalczyk, CC0. Pour mettre le tien, place un `found.wav` dans `%APPDATA%\rl-overlay\` (depuis les sources, à la racine du projet).
+Le son du bandeau « Partie trouvée » est [New Notification 07](https://pixabay.com/sound-effects/new-notification-07-210334/) par Universfield (licence Pixabay). Pour mettre le tien, place un `found.wav` dans `%APPDATA%\rl-overlay\` (depuis les sources, à la racine du projet).
 
 ## Utilisation
 
+- **Icône dans la zone de notification** (en bas à droite) : clic gauche pour l'historique ; clic droit pour afficher/masquer l'overlay ou fermer.
 - **Clic droit** sur la carte : nouvelle session, corriger le MMR ou le pic, mode, historique, taille…
 - **Glisser** pour la déplacer, **molette** pour l'opacité, **double-clic** pour le mode réduit.
 - L'overlay ne s'affiche que quand le jeu est au premier plan (jeu en **plein écran fenêtré** ou fenêtré).

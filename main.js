@@ -1,5 +1,5 @@
 // RL Overlay : PnL de session Rocket League via la Stats API officielle du jeu.
-const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, dialog, shell, protocol, net: enet } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, dialog, shell, protocol, net: enet, Tray, nativeImage } = require('electron');
 const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
@@ -703,7 +703,7 @@ function serveAssets() {
   protocol.handle('rl', req => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');
     // Seulement les fichiers prévus (l'URL est déjà normalisée, « .. » compris) : rien d'autre de l'appli ni du disque.
-    if (!/^(ranks\/[\w.-]+\.(webp|png)|found\.wav)$/.test(rel)) return new Response(null, { status: 403 });
+    if (!/^(ranks\/[\w.-]+\.(webp|png)|found\.(wav|mp3))$/.test(rel)) return new Response(null, { status: 403 });
     for (const dir of [app.getPath('userData'), __dirname]) {
       const f = path.join(dir, rel);
       if (fs.existsSync(f)) return enet.fetch(pathToFileURL(f).toString());
@@ -711,8 +711,25 @@ function serveAssets() {
     return new Response(null, { status: 404 });
   });
 }
+// Icône dans la zone de notification (en bas à droite) : on voit que l'appli tourne, avec un petit menu.
+let tray = null;
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  tray.setToolTip('RL Overlay');
+  const menu = () => Menu.buildFromTemplate([
+    { label: 'RL Overlay', enabled: false },
+    { type: 'separator' },
+    { label: hidden ? "Afficher l'overlay" : "Masquer l'overlay", click: toggleHidden },
+    { label: 'Historique…', click: openHistory },
+    { type: 'separator' },
+    { label: 'Fermer', click: () => app.quit() },
+  ]);
+  tray.on('click', openHistory);   // clic gauche : l'historique
+  tray.on('right-click', () => tray.popUpContextMenu(menu()));   // menu reconstruit pour le bon libellé Afficher/Masquer
+}
 app.whenReady().then(() => {
   serveAssets();
+  createTray();
   load(); createWindow(); connect();
   if (launchedForHistory) openHistory();
   setInterval(pollForeground, 400);

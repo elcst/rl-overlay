@@ -36,10 +36,11 @@ With [Node.js](https://nodejs.org) (LTS): run `Lancer.bat` (installs dependencie
 
 ### Sound
 
-The "Match found" sound is [Game Console Start Up Sound](https://freesound.org/s/580904/) by bolekkowalczyk, CC0. To use your own, put a `found.wav` in `%APPDATA%\rl-overlay\` (from source: at the project root).
+The "Match found" sound is [New Notification 07](https://pixabay.com/sound-effects/new-notification-07-210334/) by Universfield (Pixabay Content License). To use your own, put a `found.wav` in `%APPDATA%\rl-overlay\` (from source: at the project root).
 
 ## Usage
 
+- **Tray icon** (bottom right): left-click opens the history; right-click to show/hide the overlay or quit.
 - **Right-click** the card: new session, fix MMR or peak, mode, history, size…
 - **Drag** to move it, **mouse wheel** for opacity, **double-click** for compact mode.
 - The overlay only shows when the game is in front (play in **borderless windowed** or windowed mode).
