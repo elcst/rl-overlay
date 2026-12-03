@@ -32,9 +32,9 @@ Prérequis : Windows 10/11 et Rocket League (Epic Games ou Steam).
 
 Avec [Node.js](https://nodejs.org) (LTS) : lance `Lancer.bat` (installe les dépendances et démarre l'overlay), puis `Creer le raccourci.bat` pour les raccourcis **Rocket League + Overlay** (overlay puis jeu) et **Historique RL**. Pour fabriquer l'installeur : `npm run dist` (résultat dans `dist/`).
 
-### Son (optionnel)
+### Son
 
-Les logos de rang et la texture sont inclus. Le son du bandeau « Partie trouvée » ne l'est pas : sans lui, l'overlay joue deux bips. Pour en mettre un, place `found.wav` dans `%APPDATA%\rl-overlay\` (depuis les sources, à la racine du projet).
+Le son du bandeau « Partie trouvée » est [Game Console Start Up Sound](https://freesound.org/s/580904/) par bolekkowalczyk, CC0. Pour mettre le tien, place un `found.wav` dans `%APPDATA%\rl-overlay\` (depuis les sources, à la racine du projet).
 
 ## Utilisation
 

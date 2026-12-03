@@ -42,7 +42,7 @@
       "package.json",
       "build/icon.png",
       "ranks/*",
-      "!found.wav",
+      "found.wav",
       "!test/**",
       "!tools/**",
       "!dist/**",
