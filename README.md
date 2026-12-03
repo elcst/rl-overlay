@@ -10,6 +10,10 @@ A **Rocket League** overlay for Windows that tracks your ranked games while you 
 
 The app's interface is in French for now.
 
+<p align="center"><img src="docs/card.gif" alt="Card"> <img src="docs/banner.png" alt="Match found" width="360"></p>
+
+<p align="center"><img src="docs/history.png" alt="History" width="760"></p>
+
 ## What it does
 
 - **In-game card**, small and always on top: rank icon, current MMR, session gain, wins/losses, mode (1v1, 2v2…).

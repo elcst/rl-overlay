@@ -8,6 +8,10 @@ Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendan
 >
 > Projet de fan gratuit et non commercial (pas de vente, pas de pub, pas de dons), conformément à la [politique de contenu de fans d'Epic Games](https://legal.epicgames.com/epicgames/fan-art-policy). Les logos de rang sont inclus à ce titre et seront retirés si Epic le demande.
 
+<p align="center"><img src="docs/card.gif" alt="Card"> <img src="docs/banner.png" alt="Match found" width="360"></p>
+
+<p align="center"><img src="docs/history.png" alt="History" width="760"></p>
+
 ## Ce que ça fait
 
 - **Carte en jeu**, discrète et toujours au premier plan : logo du rang, MMR actuel, gain de la session, victoires/défaites, mode (1v1, 2v2…).

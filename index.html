@@ -24,7 +24,7 @@
   .txt { position: relative; }
   /* chiffres remplis par l'image floue (ranks/texture.png), teintée à la couleur du rang */
   #mmr { display: inline-block; font-size: 32px; font-weight: 600; letter-spacing: -.05em; line-height: .95;
-    background: url(rl://assets/ranks/texture.png) center / 160% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
+    background: url(ranks/texture.png) center / 160% auto, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */ -webkit-background-clip: text; color: transparent;
     filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
   #mmr .est { font-size: 17px; font-weight: 400; vertical-align: 6px; margin-right: 2px; }
   .s { display: flex; align-items: center; font-size: 11px; color: var(--mute); margin-top: 5px; letter-spacing: -.01em; white-space: nowrap; }
@@ -43,7 +43,7 @@
   /* tuile : image floue teintée + logo du rang (ranks/<tier>.webp, 1 = Bronze I … 22 = SSL), sinon badge dessiné */
   #rank { display: none; position: relative; flex: none; width: 46px; height: 60px; border-radius: 10px; overflow: hidden; place-items: center; }
   #card.ranked #rank { display: grid; }
-  #rank::before { content: ""; position: absolute; inset: 0; background: url(rl://assets/ranks/texture.png) center / cover, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */
+  #rank::before { content: ""; position: absolute; inset: 0; background: url(ranks/texture.png) center / cover, linear-gradient(135deg, #2b4fae, #8fb4ff);   /* dégradé si l'image manque */
     filter: hue-rotate(var(--hue)) saturate(calc(var(--sat) * 1.2)) brightness(.78) contrast(1.1); }
   #rank img, #rank svg { position: relative; width: 32px; height: 32px; object-fit: contain; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .55)); }
   #rank.img svg, #rank:not(.img) img { display: none; }
@@ -52,8 +52,8 @@
   #card.peak #mmr { background: none; color: var(--gold); filter: none; }
   #rankpop.peak #rpk { color: var(--gold); }
 
-  /* vrai gain de la dernière partie : apparaît au-dessus du gain de session */
-  #gain { position: absolute; right: 0; top: 2px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; }
+  /* vrai gain de la dernière partie : à droite du MMR, place réservée pour ne jamais le chevaucher */
+  #gain { display: inline-block; min-width: 26px; margin-left: 4px; vertical-align: top; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; }
   #gain.up { color: var(--up); } #gain.down { color: var(--down); }
   #gain.show { animation: gainPop 4.5s ease forwards; }
   @keyframes gainPop { 0% { opacity: 0; transform: translateY(4px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
