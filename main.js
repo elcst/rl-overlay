@@ -412,11 +412,22 @@ function trackState(d) {
   return full;
 }
 
+// Le journal du jeu coupe parfois le dernier caractère accentué du pseudo (un octet sur deux) : on compare aussi
+// sans les caractères hors ASCII, si un seul joueur correspond, puis on reprend le pseudo exact donné par la partie.
+const nameKey = n => String(n || '').trim().toLowerCase();
+const nameLoose = n => nameKey(n).replace(/[^ -~]/g, '').trim();
+function findMe(players, get = p => p.Name) {
+  const all = players || [], key = nameKey(S.name), loose = nameLoose(S.name);
+  const exact = all.find(p => nameKey(get(p)) === key);
+  if (exact || !loose) return exact || null;
+  const near = all.filter(p => nameLoose(get(p)) === loose);
+  return near.length === 1 ? near[0] : null;
+}
+
 function buildDetail(r) {
   const m = match || newMatch();
   const all = [...m.players.values()];
-  const meKey = S.name.toLowerCase();
-  const me = all.find(p => p.name.toLowerCase() === meKey) || null;
+  const me = findMe(all, p => p.name);
   const strip = ({ team, ...p }) => p;
   const winners = all.filter(p => p.team === (r === 'W' ? myTeam : 1 - myTeam));
   const mvp = r === 'W' && me && winners.every(p => p.score <= me.score);
@@ -493,6 +504,8 @@ function onLogin(raw) {
   const utf8 = Buffer.from(raw, 'latin1').toString('utf8');   // le log est lu en latin1, le pseudo peut être en UTF-8
   const name = (utf8.includes('�') ? raw : utf8).trim();
   if (!name || name === S.name) return;
+  // même pseudo, mais le log en a abîmé un caractère : on garde celui, exact, déjà repris d'une partie
+  if (nameLoose(name) === nameLoose(S.name) && name.length <= S.name.length && /[^ -~]/.test(S.name)) return;
   S.name = name; nameWarn = null;
   save(); push();
 }
@@ -585,8 +598,9 @@ function handle(raw) {
     // Bandeau au premier état où les deux équipes sont là : une vraie partie, jamais un jeu libre (une seule équipe).
     if (trackState(d) && !match.full) { match.full = true; matchFound(); }
     if (S.name && match.full) {
-      const me = (d.Players || []).find(p => String(p.Name || '').toLowerCase() === S.name.toLowerCase());
+      const me = findMe(d.Players);
       if (me && me.TeamNum != null) myTeam = me.TeamNum;
+      if (me && String(me.Name) !== S.name) { S.name = String(me.Name); save(); push(); }   // pseudo exact du jeu
       const w = me ? null : `Pseudo absent du match`;
       if (w !== nameWarn) { nameWarn = w; push(); }
     }
