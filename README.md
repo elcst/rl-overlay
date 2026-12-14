@@ -32,7 +32,7 @@ The app's interface is in French for now.
 
 Requirements: Windows 10/11 and Rocket League (Epic Games or Steam).
 
-1. Enable the game's **Stats API**: in `rocketleague\TAGame\Config\DefaultStatsAPI.ini`, set `PacketSendRate=30` (keep `Port=49123`), then restart the game.
+1. Enable the game's **Stats API**: in `rocketleague\TAGame\Config\DefaultStatsAPI.ini`, set `PacketSendRate=30` (keep `Port=49123`), then restart the game. The overlay does this by itself when it can (game updates often reset it); if the file is protected, do it by hand.
 2. Install the overlay with `RL Overlay Setup x.y.z.exe` (Releases page). The exe is not signed: Windows shows "Windows protected your PC", click **More info → Run anyway**.
 3. Start **RL Overlay** (desktop shortcut), then the game. The overlay closes on its own when the game closes.
 

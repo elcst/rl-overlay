@@ -194,7 +194,7 @@ function render(s) {
   $('mode').textContent = s.mode || '';
   $('dot').classList.toggle('on', !!s.connected);
   $('dot').classList.toggle('warn', !!s.warn);
-  $('dot').title = s.warn ? (s.warn.startsWith('Stats') ? 'Remets PacketSendRate=30 et Port=49123 dans DefaultStatsAPI.ini, puis relance le jeu'
+  $('dot').title = s.warn ? (s.warn === 'Stats API désactivée' ? 'Remets PacketSendRate=30 et Port=49123 dans DefaultStatsAPI.ini, puis relance le jeu'
     : `« ${s.name} » introuvable parmi les joueurs : vérifie ton pseudo (clic droit)`) : 'Connexion au jeu';
   $('card').classList.toggle('warn', !!s.warn);
   $('card').classList.toggle('peak', !s.warn && !s.est && mmr != null && s.peak != null && mmr >= s.peak);   // doré seulement sur un vrai MMR

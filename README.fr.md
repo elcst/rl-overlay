@@ -32,7 +32,7 @@ Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendan
 
 Prérequis : Windows 10/11 et Rocket League (Epic Games ou Steam).
 
-1. Active la **Stats API** du jeu : dans `rocketleague\TAGame\Config\DefaultStatsAPI.ini`, mets `PacketSendRate=30` (et laisse `Port=49123`), puis relance le jeu.
+1. Active la **Stats API** du jeu : dans `rocketleague\TAGame\Config\DefaultStatsAPI.ini`, mets `PacketSendRate=30` (et laisse `Port=49123`), puis relance le jeu. L'overlay le fait tout seul quand il le peut (les mises à jour du jeu la remettent souvent à 0) ; si le fichier est protégé, fais-le à la main.
 2. Installe l'overlay avec `RL Overlay Setup x.y.z.exe` (page Releases). L'exe n'est pas signé : Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
 3. Lance **RL Overlay** (raccourci sur le Bureau), puis le jeu. L'overlay se ferme tout seul avec le jeu.
 

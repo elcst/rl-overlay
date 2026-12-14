@@ -699,11 +699,20 @@ function gameDirs() {
 const STATS_INI = process.env.RL_STATS_INI
   || gameDirs().map(d => path.join(d, 'TAGame', 'Config', 'DefaultStatsAPI.ini')).find(f => fs.existsSync(f))
   || 'C:\\Program Files\\Epic Games\\rocketleague\\TAGame\\Config\\DefaultStatsAPI.ini';
+// Désactivée (souvent par une mise à jour du jeu) : on la réactive dans le fichier. Le jeu ne relit ce fichier
+// qu'à son lancement : s'il tourne déjà, il faut le relancer.
+let statsFixed = false;
 function statsApiProblem() {
   let t;
   try { t = fs.readFileSync(STATS_INI, 'utf8'); } catch { return null; }   // autre installation : on ne sait pas
-  const val = k => Number(t.match(new RegExp(`^\\s*${k}\\s*=\\s*(\\d+)`, 'm'))?.[1]);
-  return val('PacketSendRate') > 0 && val('Port') > 0 ? null : 'Stats API désactivée';
+  const on = s => ['PacketSendRate', 'Port'].every(k => Number(s.match(new RegExp(`^[ \\t]*${k}[ \\t]*=[ \\t]*(\\d+)`, 'm'))?.[1]) > 0);
+  if (on(t)) return statsFixed ? 'Stats API réactivée : relance le jeu' : null;
+  // [ \t] et non \s : \s mangerait le \r\n de fin de ligne
+  const fixed = t.replace(/^([ \t]*PacketSendRate[ \t]*=[ \t]*)0+(?=[ \t]*\r?$)/m, '$130').replace(/^([ \t]*Port[ \t]*=[ \t]*)0+(?=[ \t]*\r?$)/m, `$1${PORT}`);
+  if (!on(fixed)) return 'Stats API désactivée';   // forme inattendue : à corriger à la main
+  try { fs.writeFileSync(STATS_INI, fixed); } catch { return 'Stats API désactivée'; }   // fichier protégé : à la main
+  statsFixed = true;
+  return 'Stats API réactivée : relance le jeu';
 }
 // Le jeu était connecté puis la Stats API se coupe : si RocketLeague.exe n'existe plus, on ferme l'overlay.
 function quitIfGameClosed() {
