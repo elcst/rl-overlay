@@ -363,6 +363,16 @@ ipcMain.on('menu', () => {
 // ---------- Stats API (TCP) ----------
 let myTeam = null, matchDone = false;
 
+// Journal des événements de partie et des décisions (comptée ou non, et pourquoi) : %APPDATA%\rl-overlay\events.log.
+// Au-delà de 1 Mo, l'ancien passe en events.old.log.
+function trace(msg) {
+  try {
+    const f = path.join(app.getPath('userData'), 'events.log');
+    try { if (fs.statSync(f).size > 1e6) fs.renameSync(f, f.replace(/\.log$/, '.old.log')); } catch {}
+    fs.appendFileSync(f, `${new Date().toISOString()} ${msg}\n`);
+  } catch {}
+}
+
 // Le jeu envoie des objets JSON à la suite : on les découpe à la main.
 function splitObjects(s) {
   const out = []; let depth = 0, inStr = false, esc = false, start = -1, used = 0;
@@ -474,11 +484,22 @@ function pollLog() {
     else if ((m = l.match(/HandleLobbyMemberStatusUpdate .*MemberIndex=0 MemberID=(\S+)/))) log.leader = m[1];
     else if (l.includes('Party Time out occurred')) log.leader = log.me;
     // Dernière carte chargée : une rediffusion (GameInfo_Replay_TA) rejoue un match, elle ne doit pas être comptée.
-    else if (l.includes('LoadMap: ')) log.replay = l.includes('GameInfo_Replay_TA');
+    // Retour au menu ou au jeu libre (hors transition vers un serveur) : la partie rejointe est finie.
+    else if (l.includes('LoadMap: ')) {
+      log.replay = l.includes('GameInfo_Replay_TA');
+      if (/MENU_|GameTags=Freeplay/.test(l) && !l.includes('JoinGameTransition')) log.join = null;
+    }
+    // Serveur rejoint, avec sa playlist : écrit pour chaque membre du groupe, alors que StartMatchmaking
+    // n'apparaît que chez celui qui lance la recherche.
+    else if ((m = l.match(/JoinGame: StartJoin Reservation=\(\(.*?Playlist=(\d+)/))) {
+      log.join = { id: +m[1], ranked: !!RANKED_PLAYLISTS[+m[1]] };
+      trace(`log : serveur rejoint, playlist ${m[1]}${log.join.ranked ? ' (ranked)' : ''}`);
+    }
     else if ((m = l.match(/Matchmaking: StartMatchmaking at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) .* for playlists ([\d,]+)/))) {
       const ids = m[2].split(',').map(Number);
       const one = ids.length === 1 ? RANKED_PLAYLISTS[ids[0]] : null;
       const mine = !log.me || log.leader === log.me;   // sinon MMR d'un coéquipier chef de groupe
+      trace(`log : recherche playlists ${m[2]}${mine ? '' : ' (lancée par le chef du groupe)'}`);
       onQueue({
         t: Date.parse(m[1].replace(' ', 'T') + 'Z'),
         ranked: ids.every(i => RANKED_PLAYLISTS[i]),
@@ -543,11 +564,14 @@ function onQueue(q) {
 }
 // La partie qui se termine vient-elle d'une recherche ranked 1v1/2v2/3v3 ?
 // Sans recherche dans le log (log absent, format changé) on compte comme avant.
+// La playlist du serveur rejoint prime : elle est connue même quand un autre membre du groupe a lancé la recherche.
 function fromRankedQueue() {
   pollLog();
-  if (log.replay) return false;   // rediffusion : on garde la recherche en attente pour la vraie partie suivante
-  const q = queue; queue = null;
-  return !log.seen || !!q?.ranked;
+  if (log.replay) { trace('partie ignorée : rediffusion'); return false; }   // la recherche reste en attente
+  const q = queue, j = log.join; queue = null; log.join = null;
+  const ok = j ? j.ranked : !log.seen || !!q?.ranked;
+  trace(`playlist ${j ? `rejointe ${j.id}` : q ? `recherchée ${q.mode || 'non ranked'}` : log.seen ? 'inconnue' : 'sans log'} : ${ok ? 'comptée' : 'ignorée'}`);
+  return ok;
 }
 
 // Partie trouvée alors que tu es sur une autre fenêtre : bandeau par-dessus tout avec la sirène,
@@ -589,6 +613,7 @@ function handle(raw) {
   let d = m.Data || {};
   if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = {}; } }
   const ev = m.Event;
+  if (ev !== 'UpdateState') trace(`api : ${ev}${d.MatchGuid ? ` ${d.MatchGuid}` : ''}${d.WinnerTeamNum != null ? ` gagnant ${d.WinnerTeamNum}` : ''}`);
   if (ev === 'MatchCreated' || ev === 'MatchInitialized') {
     if (ev === 'MatchCreated' || !match) match = newMatch();
     myTeam = null; matchDone = false;
@@ -596,31 +621,37 @@ function handle(raw) {
   if (match && d.MatchGuid) match.guid = String(d.MatchGuid);
   if (ev === 'UpdateState') {
     // Bandeau au premier état où les deux équipes sont là : une vraie partie, jamais un jeu libre (une seule équipe).
-    if (trackState(d) && !match.full) { match.full = true; matchFound(); }
+    if (trackState(d) && !match.full) { match.full = true; trace(`api : partie à ${match.perTeam}v${match.perTeam}, ${match.players.size} joueurs`); matchFound(); }
     if (S.name && match.full) {
       const me = findMe(d.Players);
+      if (me && me.TeamNum != null && myTeam !== me.TeamNum) trace(`api : mon équipe ${me.TeamNum}`);
       if (me && me.TeamNum != null) myTeam = me.TeamNum;
       if (me && String(me.Name) !== S.name) { S.name = String(me.Name); save(); push(); }   // pseudo exact du jeu
       const w = me ? null : `Pseudo absent du match`;
-      if (w !== nameWarn) { nameWarn = w; push(); }
+      if (w !== nameWarn) { nameWarn = w; if (w) trace(`api : pseudo introuvable parmi ${(d.Players || []).length} joueurs`); push(); }
     }
-  } else if (ev === 'MatchEnded' && !matchDone && myTeam != null && d.WinnerTeamNum != null) {
+  } else if (ev === 'MatchEnded' && (matchDone || myTeam == null || d.WinnerTeamNum == null)) {
+    trace(`partie ignorée : ${matchDone ? 'déjà comptée' : myTeam == null ? 'mon équipe inconnue' : 'pas de gagnant'}`);
+  } else if (ev === 'MatchEnded') {
     const guid = d.MatchGuid || null;
     const r = d.WinnerTeamNum === myTeam ? 'W' : 'L';
     if (guid && guid === S.lastGuid) {
       // revenu dans une partie comptée « quittée » (déconnexion puis rejoin) : on remplace par le vrai résultat
       if (replaceLeft(guid, r)) matchDone = true;
+      trace(`guid déjà vu : ${matchDone ? `partie quittée remplacée par ${r}` : 'ignorée'}`);
       return;
     }
     matchDone = true;
     if (!fromRankedQueue()) return;   // casual, privée, tournoi… : non comptée
     S.lastGuid = guid;
     addGame(r, buildDetail(r));
+    trace(`partie enregistrée : ${r}`);
   } else if (ev === 'MatchDestroyed') {
     // Sortie avant la fin (pas de MatchEnded) avec deux équipes en jeu : en ranked, c'est une défaite.
     if (match && match.full && !matchDone && myTeam != null && fromRankedQueue()) {
       matchDone = true; S.lastGuid = match.guid;
       addGame('L', { ...buildDetail('L'), ff: false, left: true });
+      trace('partie quittée avant la fin : enregistrée L');
     }
     match = null;
   }

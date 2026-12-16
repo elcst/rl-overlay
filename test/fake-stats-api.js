@@ -8,6 +8,8 @@
 //             C = victoire en casual, V = victoire en partie privée (ignorées si le log est simulé),
 //             G = victoire en groupe dont un coéquipier est le chef (son MMR dans le log doit être ignoré).
 //             D = rediffusion d'un match gagné (ne doit rien enregistrer si le log est simulé).
+//             M = victoire en groupe, recherche lancée par un autre membre : pas de StartMatchmaking dans
+//                 ton log, seulement StartJoin avec la playlist (doit être comptée, sans lire de MMR).
 // Avec FAKE_LAUNCH_LOG=<fichier>, écrit aussi les lignes de matchmaking de Launch.log (MMR, playlist) ;
 // lance alors l'overlay avec RL_LAUNCH_LOG=<même fichier>. MMR de départ : FAKE_MMR (défaut 1201).
 // Port par défaut 49123 ; si le jeu tourne, prends-en un autre et lance l'overlay avec RL_STATS_PORT.
@@ -16,7 +18,7 @@ const net = require('net');
 const [name = 'Joueur1', mode = '2v2', results = 'WL', port = process.env.RL_STATS_PORT || 49123] = process.argv.slice(2);
 const n = +mode[0];
 if (!/^[123]v[123]$/.test(mode) || mode[0] !== mode[2]) throw new Error(`mode invalide : ${mode}`);
-if (!/^[WLOFPQRCVGD]+$/.test(results)) throw new Error(`résultats invalides : ${results} (W, L, O, F, P, Q, R, C, V, G, D)`);
+if (!/^[WLOFPQRCVGDM]+$/.test(results)) throw new Error(`résultats invalides : ${results} (W, L, O, F, P, Q, R, C, V, G, D, M)`);
 
 const LOG = process.env.FAKE_LAUNCH_LOG;
 let mu = ((+process.env.FAKE_MMR || 1201) - 100) / 20;
@@ -36,6 +38,8 @@ function logQueue(r) {
   const playlist = r === 'C' ? 2 : { 1: 10, 2: 11, 3: 13 }[n];
   const utc = new Date().toISOString().slice(0, 19).replace('T', ' ');
   // G : un coéquipier (membre 0) mène le groupe, le log donne son MMR (2080) et son tier ; le groupe se dissout après.
+  const join = `[0001.00] JoinGame: StartJoin Reservation=((ServerName="EU9-fake",Playlist=${playlist},Region="EU")) JoinSettings=((PlaylistId=${playlist}))\r\n`;
+  if (r === 'M') { fs.appendFileSync(LOG, join); mu += 0.6; return; }   // ton MMR bouge, mais tu ne le vois pas dans le log
   const lead = r === 'G' ? 99 : mu;
   if (r === 'G') fs.appendFileSync(LOG, `[0001.00] Party: HandleLobbyMemberStatusUpdate LobbyUID=PsyNet-x Members=2 MemberIndex=0 MemberID=Epic|9|0\r\n`
     + `[0001.00] Party: HandleLobbyMemberStatusUpdate LobbyUID=PsyNet-x Members=2 MemberIndex=1 MemberID=Epic|0|0\r\n`);
@@ -43,7 +47,7 @@ function logQueue(r) {
     + `[0001.00] Matchmaking: Post-divide PartyLeaderMMR: ${lead.toFixed(4)}\r\n`
     // Tier fixe (FAKE_TIER) ou Champion III à partir de 1215 MMR, Champion II en dessous (comme tes données).
     + `[0001.00] Matchmaking: PartyLeaderTier=(${r === 'G' ? 22 : process.env.FAKE_TIER || (mu * 20 + 100 >= 1215 ? 18 : 17)})\r\n`
-    + `[0001.00] Matchmaking: StartMatchmaking at ${utc} in EU9,EU7 for playlists ${playlist} on game server \r\n`);
+    + `[0001.00] Matchmaking: StartMatchmaking at ${utc} in EU9,EU7 for playlists ${playlist} on game server \r\n` + join);
   if (r === 'G') fs.appendFileSync(LOG, `[0001.00] Party: Party Time out occurred and no one is in the party\r\n`);
   if (r !== 'C') mu += 'WORG'.includes(r) ? 0.6 : -0.6;   // ±12 MMR réels, différent des ±9 estimés
 }
@@ -61,7 +65,7 @@ const roster = () => [
 
 // Messages d'une partie. Data est tantôt un objet, tantôt une string JSON (comme le vrai jeu).
 function gameMessages(r, k, guid = `FAKE-${Date.now()}-${k}`) {
-  if (r === 'C' || r === 'V' || r === 'G' || r === 'D') r = 'W';
+  if ('CVGDM'.includes(r)) r = 'W';
   const msgs = [{ Event: 'MatchCreated', Data: { MatchGuid: guid } }];
   if (r === 'Q' || r === 'R') {
     msgs.push({ Event: 'UpdateState', Data: { MatchGuid: guid, Players: roster(), Game: { Teams: [{ TeamNum: 0, Score: 0 }, { TeamNum: 1, Score: 1 }], TimeSeconds: 200, Arena: 'Stadium_P' } } });

@@ -50,6 +50,7 @@ Le son du bandeau « Partie trouvée » est [New Notification 07](https://pixaba
 - **Clic droit** sur la carte : nouvelle session, corriger le MMR ou le pic, mode, historique, taille…
 - **Glisser** pour la déplacer, **molette** pour l'opacité, **double-clic** pour le mode réduit.
 - L'overlay ne s'affiche que quand le jeu est au premier plan (jeu en **plein écran fenêtré** ou fenêtré).
+- Une partie manque dans l'historique ? `%APPDATA%\rl-overlay\events.log` liste les événements reçus et pourquoi chaque partie a été comptée ou non.
 
 ## Seuils de rang par saison
 

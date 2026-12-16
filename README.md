@@ -50,6 +50,7 @@ The "Match found" sound is [New Notification 07](https://pixabay.com/sound-effec
 - **Right-click** the card: new session, fix MMR or peak, mode, history, size…
 - **Drag** to move it, **mouse wheel** for opacity, **double-click** for compact mode.
 - The overlay only shows when the game is in front (play in **borderless windowed** or windowed mode).
+- A game missing from the history? `%APPDATA%\rl-overlay\events.log` lists the game events received and why each game was counted or skipped.
 
 ## Rank thresholds per season
 
