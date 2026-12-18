@@ -23,6 +23,12 @@
   #export { font-size: 13px; color: var(--mute); padding: 6px 4px; } #export:hover { color: var(--fg); }
 
   /* courbe de MMR sur tout l'historique du mode ; le jour sélectionné est surligné */
+  /* bilan du mode sur tout l'historique */
+  #stats { margin: 0 28px 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+  #stats[hidden] { display: none; }
+  #stats div { background: var(--tile); border-radius: 14px; padding: 11px 14px; min-width: 0; }
+  #stats small, #stats span { display: block; font-size: 11.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #stats b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.03em; margin: 3px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #all { margin: 0 28px 12px; background: var(--tile); border-radius: 16px; padding: 14px 18px 10px; }
   #all .h { display: flex; align-items: baseline; gap: 14px; font-size: 13px; color: var(--mute); }
   #all .h b { color: var(--fg); font-weight: 500; font-size: 14px; } #all .h span:last-child { margin-left: auto; }
@@ -86,6 +92,7 @@
 </head>
 <body>
 <header><img id="rk" alt="" hidden><div id="now"></div><nav id="modes"></nav><button id="export">Exporter CSV</button></header>
+<section id="stats" hidden></section>
 <section id="all"></section>
 <main><nav id="days"></nav><section id="recap"></section></main>
 <footer>Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. This material is not official and is not endorsed by Epic.</footer>
@@ -187,7 +194,48 @@ function render() {
     <span class="d">${esc(dayName(d.key)[0])}</span><span class="g">${signed(d.gain)}</span>
     <span class="dots">${dots(d.games)}</span><span class="r">${d.w}V ${d.games.length - d.w}D</span></button>`).join('');
   renderRecap(days.find(d => d.key === selected));
+  renderStats();
   renderAll();
+}
+
+// Rang au début de chaque partie : même calcul que rank.js, avec les seuils envoyés par l'overlay.
+const tierAt = v => { const st = data.starts?.[mode]; if (!st || v == null) return null; const i = Math.max(0, st.findLastIndex(x => v >= x)); return i >= 84 ? 22 : Math.floor(i / 4) + 1; };
+const tierName = t => t >= 22 ? 'Supersonic Legend' : TIERS[Math.floor((t - 1) / 3)];
+const dur = ms => ms >= 3600e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.max(1, Math.round(ms / 60e3))} min`;
+const pct = (a, n) => n ? `${Math.round(a / n * 100)} %` : '—';
+const dec = v => v.toFixed(1).replace('.', ',');
+// Bilan du mode. Durée d'une partie ≈ écart avec la fin de la précédente (recherche comprise) ;
+// après une pause de plus de 20 min, on compte 7 min.
+function renderStats() {
+  const g = gamesOf(mode);
+  if (!g.length) { $('stats').hidden = true; return; }
+  const w = g.filter(x => x.r === 'W').length;
+  let best = 0, run = 0;
+  for (const x of g) { run = x.r === 'W' ? run + 1 : 0; best = Math.max(best, run); }
+  const last = g.at(-1).r, cur = g.length - 1 - g.findLastIndex(x => x.r !== last);
+  const mvp = g.filter(x => x.mvp).length;
+  const me = g.filter(x => x.me), avg = k => dec(me.reduce((a, x) => a + (x.me[k] || 0), 0) / (me.length || 1));
+  const ms = g.map((x, i) => { const gap = i ? x.t - g[i - 1].t : Infinity; return gap > 0 && gap <= 20 * 60e3 ? gap : 7 * 60e3; });
+  const tiers = new Map();
+  g.forEach((x, i) => {
+    const t = tierAt(x.before); if (!t) return;
+    const e = tiers.get(tierName(t)) || { n: 0, w: 0, ms: 0 };
+    e.n++; e.w += x.r === 'W'; e.ms += ms[i]; tiers.set(tierName(t), e);
+  });
+  const byTime = [...tiers].sort((a, b) => b[1].ms - a[1].ms);
+  const tierLine = ([k, e]) => `${k} · ${dur(e.ms)} · ${pct(e.w, e.n)}`;
+  const tile = (label, value, sub, title = '') => `<div${title ? ` title="${esc(title)}"` : ''}><small>${label}</small><b>${value}</b><span>${sub}</span></div>`;
+  $('stats').innerHTML = [
+    tile('Parties', g.length, `${w}V ${g.length - w}D`),
+    tile('Win rate', pct(w, g.length), `récent : ${pct(g.slice(-20).filter(x => x.r === 'W').length, Math.min(20, g.length))}`, 'Sur tes 20 dernières parties'),
+    tile('Meilleure série', `${best} V`, `en cours : ${cur} ${last === 'W' ? 'V' : 'D'}`),
+    tile('MVP', mvp, `${pct(mvp, w)} de tes victoires`),
+    tile('Par partie', `${avg('goals')} buts`, `${avg('assists')} passes · ${avg('saves')} arrêts`),
+    tile('Temps de jeu', `≈ ${dur(ms.reduce((a, b) => a + b, 0))}`, 'estimation', 'Recherches de partie comprises ; une pause de plus de 20 min compte 7 min'),
+    byTime.length ? tile('Le plus joué', esc(byTime[0][0]), esc(`${dur(byTime[0][1].ms)} · ${pct(byTime[0][1].w, byTime[0][1].n)} V`),
+      'Temps et win rate par rang :\n' + byTime.map(tierLine).join('\n')) : '',
+  ].join('');
+  $('stats').hidden = false;
 }
 
 function renderRecap(d) {
