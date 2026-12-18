@@ -54,7 +54,7 @@ The "Match found" sound is [New Notification 07](https://pixabay.com/sound-effec
 
 ## Rank thresholds per season
 
-Thresholds shift slightly between seasons. They live in [`ranks.json`](ranks.json): for each mode, `lows` (lowest MMR seen in each division, from Bronze I Div I to Grand Champion III Div IV, then SSL) and `caps` (highest). A mode missing from the file simply shows no rank: 3v3 and extra modes still need to be added.
+Thresholds shift slightly between seasons. They live in [`ranks.json`](ranks.json): for each mode, `lows` (lowest MMR seen in each division, from Bronze I Div I to Grand Champion III Div IV, then SSL) and `caps` (highest). A mode missing from the file simply shows no rank: 3v3 and extra modes still need to be added. `currentSeason` holds the start of the current season (UTC), used by the history's season filter: update it each season.
 
 **Contributions to update or complete these thresholds are welcome.** Then check with:
 

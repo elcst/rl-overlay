@@ -110,7 +110,7 @@ function streak(s) {
   for (let i = s.games.length - 1; i >= 0 && s.games[i] === last; i--) k++;
   return k >= 2 ? `${k}${last}` : null;
 }
-const { rankOf, RANK_STARTS } = require('./rank');   // seuils dans ranks.json
+const { rankOf, RANK_STARTS, TABLE: RANK_TABLE } = require('./rank');   // seuils dans ranks.json
 const curMmr = s => (s.start == null ? null : s.start + delta(s));
 // Nouveau vrai MMR : met à jour le pic du mode ; renvoie le pic battu (pour l'animation) ou null.
 function notePeak(mode, v) {
@@ -155,7 +155,7 @@ function historyData() {
   // Rang actuel et pic par mode, pour le bandeau de l'historique.
   const ranks = MODES.map(m => { const mmr = S.cur[m] ? curMmr(S.cur[m]) : null; return { mode: m, mmr, rank: rankOf(m, mmr), peak: S.peak?.[m] ?? null }; })
     .filter(r => r.mmr != null || r.peak != null);
-  return { name: S.name, ranks, starts: RANK_STARTS, sessions: [...S.sessions, ...live].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)) };
+  return { name: S.name, ranks, starts: RANK_STARTS, season: RANK_TABLE.currentSeason || null, sessions: [...S.sessions, ...live].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)) };
 }
 function setOpacity(o) {
   S.opacity = Math.min(1, Math.max(0.2, Math.round(o * 100) / 100));

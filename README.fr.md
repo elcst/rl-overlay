@@ -54,7 +54,7 @@ Le son du bandeau « Partie trouvée » est [New Notification 07](https://pixaba
 
 ## Seuils de rang par saison
 
-Les seuils changent légèrement selon les saisons. Ils sont dans [`ranks.json`](ranks.json) : pour chaque mode, `lows` (MMR le plus bas observé dans chaque division, de Bronze I Div I à Grand Champion III Div IV, puis SSL) et `caps` (le plus haut). Un mode absent du fichier n'affiche simplement pas de rang : le 3v3 et les modes extras sont à ajouter.
+Les seuils changent légèrement selon les saisons. Ils sont dans [`ranks.json`](ranks.json) : pour chaque mode, `lows` (MMR le plus bas observé dans chaque division, de Bronze I Div I à Grand Champion III Div IV, puis SSL) et `caps` (le plus haut). Un mode absent du fichier n'affiche simplement pas de rang : le 3v3 et les modes extras sont à ajouter. `currentSeason` contient le début de la saison en cours (UTC), utilisé par le filtre Saison de l'historique : à changer à chaque saison.
 
 **Les contributions pour mettre à jour ou compléter ces seuils sont les bienvenues.** Vérifie ensuite avec :
 

@@ -17,9 +17,10 @@
   header { display: flex; align-items: center; gap: 14px; padding: 16px 28px; }
   header img { width: 34px; height: 34px; object-fit: contain; }
   #now { font-size: 15px; font-weight: 500; } #now span { color: var(--mute); font-weight: 400; margin-left: 8px; }
-  #modes { margin-left: auto; display: flex; gap: 2px; background: var(--tile); border-radius: 10px; padding: 3px; }
-  #modes button { padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--mute); }
-  #modes button.on { background: #262626; color: var(--fg); }
+  #modes, #season { margin-left: auto; display: flex; gap: 2px; background: var(--tile); border-radius: 10px; padding: 3px; }
+  #season[hidden] { display: none; } #season:not([hidden]) + #modes { margin-left: 0; }
+  #modes button, #season button { padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--mute); }
+  #modes button.on, #season button.on { background: #262626; color: var(--fg); }
   #export { font-size: 13px; color: var(--mute); padding: 6px 4px; } #export:hover { color: var(--fg); }
 
   /* courbe de MMR sur tout l'historique du mode ; le jour sélectionné est surligné */
@@ -91,7 +92,7 @@
 </style>
 </head>
 <body>
-<header><img id="rk" alt="" hidden><div id="now"></div><nav id="modes"></nav><button id="export">Exporter CSV</button></header>
+<header><img id="rk" alt="" hidden><div id="now"></div><nav id="season" hidden></nav><nav id="modes"></nav><button id="export">Exporter CSV</button></header>
 <section id="stats" hidden></section>
 <section id="all"></section>
 <main><nav id="days"></nav><section id="recap"></section></main>
@@ -113,6 +114,9 @@ function dayName(key) {
 }
 
 let data = { sessions: [], ranks: [] }, mode = null, selected = null;
+// Filtre Saison en cours / Tout : retenu entre deux ouvertures.
+let allTime = false; try { allTime = localStorage.getItem('allTime') === '1'; } catch {}
+const seasonStart = () => (!allTime && data.season ? Date.parse(data.season.start) : -Infinity);
 
 // Toutes les parties d'un mode, dans l'ordre, avec le MMR avant/après (±per estimé, correction de session sur la dernière partie).
 function gamesOf(m) {
@@ -130,7 +134,8 @@ function gamesOf(m) {
       if (mmr != null) mmr += d;
     });
   }
-  return out.sort((a, b) => a.t - b.t);
+  const from = seasonStart();   // MMR calculé sur tout l'historique, puis filtré
+  return out.filter(g => g.t >= from).sort((a, b) => a.t - b.t);
 }
 function daysOf(m) {
   const map = new Map();
@@ -159,7 +164,7 @@ function renderAll() {
   const xs = []; let lastX = -1e9;
   g.forEach((x, i) => { if (i && dayKey(x.t) === dayKey(g[i - 1].t)) return; const px = X(i) / W * 100; if (px - lastX < 9) return; lastX = px;
     xs.push(`<span style="left:${px.toFixed(2)}%">${new Date(x.t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>`); });
-  $('all').innerHTML = `<div class="h"><b>Toute ta courbe ${esc(mode)}</b><span>${g.length} parties</span><span>min ${mn} · max ${mx}</span><span>${pts[0]} → ${pts.at(-1)} MMR</span></div>
+  $('all').innerHTML = `<div class="h"><b>${allTime || !data.season ? 'Toute ta courbe' : `Ta ${esc(data.season.name.toLowerCase())}`} ${esc(mode)}</b><span>${g.length} parties</span><span>min ${mn} · max ${mx}</span><span>${pts[0]} → ${pts.at(-1)} MMR</span></div>
     <div class="plot"><div class="yl">${yl}</div><div class="area">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${band}<polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
       <i class="vl" hidden></i><i class="dot" hidden></i><div class="tip" hidden></div><div class="xl">${xs.join('')}</div></div></div>`;
@@ -178,6 +183,8 @@ function renderAll() {
 function render() {
   const modes = ['1v1', '2v2', '3v3'].filter(m => data.sessions.some(s => (s.mode || '2v2') === m && s.games?.length));
   if (!modes.includes(mode)) mode = modes.includes('2v2') ? '2v2' : modes[0] || '2v2';
+  $('season').hidden = !data.season;
+  if (data.season) $('season').innerHTML = [[false, data.season.name], [true, 'Tout']].map(([a, l]) => `<button data-a="${a ? 1 : 0}" class="${a === allTime ? 'on' : ''}">${esc(l)}</button>`).join('');
   $('modes').innerHTML = modes.map(m => `<button data-m="${m}" class="${m === mode ? 'on' : ''}">${m}</button>`).join('');
 
   const r = (data.ranks || []).find(x => x.mode === mode);
@@ -276,6 +283,11 @@ function renderRecap(d) {
       <span class="me">${x.me ? `<b>${x.me.goals}</b> but${x.me.goals > 1 ? 's' : ''} · <b>${x.me.assists}</b> passe${x.me.assists > 1 ? 's' : ''} · <b>${x.me.saves}</b> arrêt${x.me.saves > 1 ? 's' : ''}` : ''}</span></div>`).join('')}</div>`;
 }
 
+$('season').addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.a; if (a == null) return;
+  allTime = a === '1'; try { localStorage.setItem('allTime', a); } catch {}
+  selected = null; render();
+});
 $('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) { mode = m; selected = null; render(); } });
 $('days').addEventListener('click', e => { const k = e.target.closest('.day')?.dataset.k; if (k) { selected = k; render(); } });
 
