@@ -54,29 +54,45 @@
   #card.peak #mmr { background: none; color: var(--gold); filter: none; }
   #rankpop.peak #rpk { color: var(--gold); }
 
-  /* vrai gain de la dernière partie : à droite du MMR, place réservée pour ne jamais le chevaucher */
-  #gain { display: inline-block; min-width: 26px; margin-left: 4px; vertical-align: top; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; }
+  /* vrai gain de la dernière partie : à droite du MMR, dans la marge de la carte (n'agrandit pas la carte) */
+  #mmrw { position: relative; display: inline-block; }
+  #gain { position: absolute; left: 100%; top: 3px; margin-left: 4px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; }
   #gain.up { color: var(--up); } #gain.down { color: var(--down); }
   #gain.show { animation: gainPop 4.5s ease forwards; }
   @keyframes gainPop { 0% { opacity: 0; transform: translateY(4px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
+  /* fin de partie : un trait de lumière fait un seul tour de la carte, vert (victoire) ou orange (défaite) */
+  @property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  #ring { position: absolute; inset: 0; box-sizing: border-box; padding: 2px; border-radius: inherit; opacity: 0; pointer-events: none;
+    background: conic-gradient(from var(--turn), transparent 55%, var(--up)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  #ring.down { background: conic-gradient(from var(--turn), transparent 55%, var(--down)); }
+  #ring.show { animation: ring 1.4s ease-in-out; }
+  @keyframes ring { 0% { opacity: 0; --turn: 0deg; } 12%, 75% { opacity: 1; } 100% { opacity: 0; --turn: 360deg; } }
+
   /* rank up / div up / nouveau pic : couvre la carte quelques secondes */
-  #rankpop { position: absolute; inset: 0; border-radius: inherit; display: flex; align-items: center; justify-content: center; text-align: center; gap: 12px;
+  #rankpop { position: absolute; inset: 0 auto 0 0; box-sizing: border-box; min-width: 100%; width: max-content; padding: 0 14px; border-radius: inherit; display: flex; align-items: center; justify-content: center; text-align: left; gap: 10px;   /* s'élargit si le nom du rang dépasse la carte */
     background: #111; opacity: 0; pointer-events: none; }
-  #rankpop img { display: none; width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .5)); }
+  body.right #rankpop { left: auto; right: 0; }
+  #rankpop img { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .5)); }
   #rpk { font-size: 11px; font-weight: 500; color: var(--mute); }
   #rankpop.up #rpk { color: var(--up); } #rankpop.down #rpk { color: var(--down); }
   #rpn { font-size: 15px; font-weight: 600; letter-spacing: -.03em; margin-top: 1px; white-space: nowrap; }
   #rankpop.show { animation: rankPop 5.5s ease forwards; }
+  #rankpop.show img, #rankpop.show div { animation: rankIn .22s ease-out backwards; } #rankpop.show div { animation-delay: .05s; }
+  @keyframes rankIn { from { opacity: 0; transform: translateY(6px); } }
   @keyframes rankPop { 0% { opacity: 0; transform: scale(.96); } 6%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
+    #rankpop.show img, #rankpop.show div { animation: none; }
+    #ring { background: var(--up); } #ring.down { background: var(--down); }
+    @keyframes ring { 0%, 100% { opacity: 0; } 12%, 75% { opacity: 1; } }
     @keyframes gainPop { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes rankPop { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
   }
 
   /* mode réduit : juste le gain de session */
   body.compact #card { min-height: 0; padding: 9px 16px; border-radius: 999px; }
-  body.compact #rank, body.compact #mmr, body.compact #wl, body.compact #mode { display: none !important; }
+  body.compact #rank, body.compact #mmrw, body.compact #wl, body.compact #mode { display: none !important; }
+  body.compact #rankpop img { display: none; }
   body.compact .s { margin: 0; } body.compact #amt { font-size: 22px; font-weight: 600; letter-spacing: -.04em; margin: 0; }
   body.compact #amt.up { color: var(--up); } body.compact #amt.down { color: var(--down); }
 
@@ -110,10 +126,11 @@
       <text id="rkt" x="20" y="27" text-anchor="middle"></text>
     </svg>
   </div>
-  <div class="txt"><span id="mmr"></span><span id="gain"></span>
+  <div class="txt"><span id="mmrw"><span id="mmr"></span><span id="gain"></span></span>
     <div class="s"><span id="amt">+0</span><span id="wl"><span id="w">0W</span><span id="l">0L</span></span><span id="mode"></span><span id="dot" title="Connexion au jeu"></span></div>
   </div>
   <div id="sub">Clic droit pour démarrer</div>
+  <div id="ring"></div>
   <div id="rankpop"><img id="rpimg" alt=""><div><div id="rpk"></div><div id="rpn"></div></div></div>
   <form id="ask" autocomplete="off">
     <label id="askl" for="askv"></label>
@@ -135,6 +152,7 @@ const rankName = t => t >= 22 ? RANKS[7][0] : `${RANKS[Math.floor((t - 1) / 3)][
 // Relance une animation CSS même si elle tourne encore.
 function replay(el, cls) { el.classList.remove('show'); el.className = cls; void el.offsetWidth; el.classList.add('show'); }
 rl.onPop(p => {
+  if (p.result) replay($('ring'), p.result === 'W' ? 'up' : 'down');
   if (p.gain != null) {
     $('gain').textContent = `${p.gain >= 0 ? '+' : '−'}${Math.abs(p.gain)}`;
     $('gain').title = 'Vrai gain de la dernière partie';
@@ -149,7 +167,7 @@ rl.onPop(p => {
   if (p.peak) shows.push([p.peak.rank?.t, 'NOUVEAU PIC', `${p.peak.mmr} MMR`, 'peak']);
   // L'un après l'autre si une même recherche fait monter de rang et battre le pic.
   shows.forEach(([t, k, n, cls], i) => setTimeout(() => {
-    $('rpimg').style.visibility = t ? '' : 'hidden';
+    $('rpimg').style.display = t ? '' : 'none';
     if (t) $('rpimg').src = `rl://assets/ranks/${t}.webp`;
     $('rpk').textContent = k[0] + k.slice(1).toLowerCase(); $('rpn').textContent = n;
     replay($('rankpop'), cls);
@@ -174,6 +192,7 @@ function renderRank(r) {
 // Logo officiel s'il a été placé dans ranks/, sinon on garde le badge dessiné.
 $('rkimg').onload = () => $('rank').classList.add('img');
 $('rkimg').onerror = () => $('rank').classList.remove('img');
+$('rpimg').onerror = () => { $('rpimg').style.display = 'none'; };
 
 function render(s) {
   renderRank(s.rank);
@@ -241,8 +260,8 @@ window.addEventListener('contextmenu', e => { e.preventDefault(); rl.menu(); });
 $('card').addEventListener('wheel', e => { e.preventDefault(); rl.opacityStep(e.deltaY < 0 ? .05 : -.05); }, { passive: false });
 
 rl.onSide(s => document.body.classList.toggle('right', s === 'right'));
-// largeur de la carte (hors saisie) : sert à choisir le côté d'ancrage
-new ResizeObserver(() => { if (!asking) rl.cardWidth($('card').offsetWidth); }).observe($('card'));
+// taille de la carte, saisie comprise : sert à choisir le côté d'ancrage et à la garder dans l'écran
+new ResizeObserver(() => rl.cardSize($('card').offsetWidth, $('card').offsetHeight)).observe($('card'));
 rl.onState(render);
 rl.ready();
 </script>

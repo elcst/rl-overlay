@@ -13,5 +13,5 @@ contextBridge.exposeInMainWorld('rl', {
   opacityStep: d => ipcRenderer.send('opacity-step', d),
   ready: () => ipcRenderer.send('ready'),
   onSide: cb => ipcRenderer.on('side', (_e, s) => cb(s)),
-  cardWidth: w => ipcRenderer.send('card-width', w),
+  cardSize: (w, h) => ipcRenderer.send('card-size', w, h),
 });

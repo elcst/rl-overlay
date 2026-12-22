@@ -130,13 +130,22 @@ function addGame(r, detail) {
   s.details.push(detail || { t: Date.now(), r, mode: m, manual: true });
   S.mode = m;
   save(); push();
+  if (win && !win.isDestroyed()) win.webContents.send('pop', { result: r });   // trait de lumière autour de la carte
   // Rang franchi par l'estimation : logo et popup changent tout de suite (le vrai MMR corrigera si besoin).
   popRank(before, rankOf(m, curMmr(s)));
 }
 function popRank(a, b) {
   if (S.showRank && a && b && a.t !== b.t && win && !win.isDestroyed()) win.webContents.send('pop', { rank: { from: a, to: b } });
 }
-function undoGame() { const s = sess(); s.games.pop(); s.details.pop(); save(); push(); }
+// Annuler retire le vrai gain de la partie s'il est connu (sinon ±per), pour que la correction du vrai MMR (fix) ne reste pas.
+function undoGame() {
+  const s = sess(), before = curMmr(s), g = s.details.at(-1), r = s.games.pop();
+  s.details.pop();
+  if (before != null && r) s.fix += before - (g?.gain ?? (r === 'W' ? S.per : -S.per)) - curMmr(s);
+  if (g?.gain != null && s.real === s.games.length + 1) s.real = s.games.length;   // retiré avec son vrai gain : toujours exact
+  delete lastReal[S.mode];
+  save(); push();
+}
 function archive(m) {
   const s = S.cur[m];
   if (s && s.games.length) {
@@ -146,6 +155,7 @@ function archive(m) {
 function newSession(mmr, m = S.mode, real = true) {
   archive(m);
   S.cur[m] = { ...emptySession(), start: mmr, ...(real && { real: 0 }) };
+  delete lastReal[m];   // le gain réel se calcule dans la même session
   S.lastGuid = null;
   save(); push();
 }
@@ -153,7 +163,7 @@ function historyData() {
   const live = MODES.filter(m => S.cur[m] && (S.cur[m].games.length || S.cur[m].start != null))
     .map(m => { const s = S.cur[m]; return { mode: m, startedAt: s.startedAt, startMmr: s.start, per: S.per, fix: s.fix, games: s.details, live: true }; });
   // Rang actuel et pic par mode, pour le bandeau de l'historique.
-  const ranks = MODES.map(m => { const mmr = S.cur[m] ? curMmr(S.cur[m]) : null; return { mode: m, mmr, rank: rankOf(m, mmr), peak: S.peak?.[m] ?? null }; })
+  const ranks = MODES.map(m => { const mmr = S.cur[m] ? curMmr(S.cur[m]) : null; return { mode: m, mmr, est: !!S.cur[m] && S.cur[m].real !== S.cur[m].games.length, rank: rankOf(m, mmr), peak: S.peak?.[m] ?? null }; })
     .filter(r => r.mmr != null || r.peak != null);
   return { name: S.name, ranks, starts: RANK_STARTS, season: RANK_TABLE.currentSeason || null, sessions: [...S.sessions, ...live].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)) };
 }
@@ -172,6 +182,7 @@ function applyLayout() {
   win.setResizable(false);
   if (S.side === 'right') win.setPosition(b.x + b.width - nw, b.y);   // carte ancrée à droite : son bord droit ne bouge pas
   win.webContents.setZoomFactor(sc);
+  anchor(false);
   push();
 }
 function setScale(sc) { S.scale = sc; save(); applyLayout(); }
@@ -278,26 +289,29 @@ ipcMain.on('drag-end', () => { dragFrom = null; if (!win) return; [S.x, S.y] = w
 
 // Côté d'ancrage : la fenêtre est plus large que la carte. Près du bord droit, la carte s'aligne à droite de sa fenêtre
 // et s'élargit vers la gauche (saisie du pseudo, avertissement, vrai gain), sinon elle sortirait de l'écran.
-// La fenêtre est aussi gardée dans l'écran.
-let cardW = 0;
-function anchor() {
-  if (!win || win.isDestroyed() || !cardW) return;
-  const sc = S.scale || 1, m = 16 * sc, cw = cardW * sc;
-  const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
-  const left = S.side === 'right' ? b.x + b.width - m - cw : b.x + m;   // bord gauche de la carte à l'écran
-  const side = left + cw / 2 > wa.x + wa.width / 2 ? 'right' : 'left';
-  let x = side === 'right' ? left + cw + m - b.width : left - m;       // même place pour la carte après le changement de côté
-  x = Math.round(Math.min(Math.max(x, wa.x), wa.x + wa.width - b.width));
-  const y = Math.round(Math.min(Math.max(b.y, wa.y), wa.y + wa.height - b.height));
+// C'est la carte qui est gardée dans l'écran, pas la fenêtre : ses marges transparentes peuvent dépasser, la carte touche le bord.
+// flip=false : on ne change pas de côté (la carte a juste changé de taille).
+let card = { w: 0, h: 0 };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+function anchor(flip = true) {
+  if (!win || win.isDestroyed() || !card.w) return;
+  const sc = S.scale || 1, mx = 16 * sc, my = 12 * sc, cw = card.w * sc, ch = card.h * sc;
+  const b = win.getBounds();
+  let left = S.side === 'right' ? b.x + b.width - mx - cw : b.x + mx;   // bord gauche de la carte à l'écran
+  const wa = screen.getDisplayMatching({ x: left, y: b.y + my, width: cw, height: ch }).workArea;
+  left = clamp(left, wa.x, wa.x + wa.width - cw);
+  const side = flip ? (left + cw / 2 > wa.x + wa.width / 2 ? 'right' : 'left') : S.side;
+  const x = Math.round(side === 'right' ? left + cw + mx - b.width : left - mx);   // même place pour la carte après le changement de côté
+  const y = Math.round(clamp(b.y + my, wa.y, wa.y + wa.height - ch) - my);
   if (x !== b.x || y !== b.y) win.setPosition(x, y);
-  if (side !== S.side) S.side = side;
+  S.side = side;
   win.webContents.send('side', S.side);
   [S.x, S.y] = win.getPosition(); save();
 }
-ipcMain.on('card-width', (_e, w) => {
-  const first = !cardW;
-  cardW = +w || 0;
-  if (first) anchor();   // au démarrage seulement : ensuite le côté ne change qu'en déplaçant la carte
+ipcMain.on('card-size', (_e, w, h) => {
+  const first = !card.w;
+  card = { w: +w || 0, h: +h || 0 };
+  anchor(first);   // le côté ne change qu'au démarrage ou en déplaçant la carte
 });
 ipcMain.on('toggle-compact', toggleCompact);
 ipcMain.on('opacity-step', (_e, d) => setOpacity((S.opacity || 1) + d));
@@ -391,7 +405,7 @@ function splitObjects(s) {
 
 // Suivi du match en cours : on garde les dernières stats de chaque joueur
 // (même ceux qui quittent avant la fin) pour construire le détail à la fin.
-let match = null;
+let match = null, playMode = null;   // playMode : mode de la playlist de la partie qui se termine (fromRankedQueue)
 const newMatch = () => ({ players: new Map(), teams: {}, time: null, ot: false, arena: '', perTeam: 0, guid: null });
 const num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
 
@@ -408,11 +422,11 @@ function trackState(d) {
     counts[p.TeamNum] = (counts[p.TeamNum] || 0) + 1;
   }
   // On ne compte que quand les deux équipes ont des joueurs : en jeu libre ou en entraînement
-  // il n'y a que toi, et on garde le dernier mode.
+  // il n'y a que toi. Le mode ne change pas ici (au chargement il manque des joueurs : un 2v2 passait par 1v1) :
+  // il vient de la recherche (Launch.log), sinon de la partie terminée (addGame).
   const full = Object.keys(counts).length >= 2;
   if (full) {
     match.perTeam = Math.max(match.perTeam, ...Object.values(counts));
-    if (match.perTeam >= 1 && match.perTeam <= 3) setMode(`${match.perTeam}v${match.perTeam}`);   // bascule auto
   }
   const g = d.Game || {};
   for (const t of g.Teams || []) if (t && t.TeamNum != null) match.teams[t.TeamNum] = num(t.Score);
@@ -443,7 +457,8 @@ function buildDetail(r) {
   const mvp = r === 'W' && me && winners.every(p => p.score <= me.score);
   return {
     t: Date.now(), r, guid: m.guid,
-    mode: m.perTeam ? `${m.perTeam}v${m.perTeam}` : null,
+    // playlist de la recherche/du serveur d'abord : quitter au chargement, il manque des joueurs (2v2 vu comme 1v1)
+    mode: playMode || (m.perTeam ? `${m.perTeam}v${m.perTeam}` : null),
     us: m.teams[myTeam] ?? null, them: m.teams[1 - myTeam] ?? null,
     ot: m.ot, ff: !m.ot && m.time != null && m.time > 0,
     arena: m.arena, mvp: !!mvp,
@@ -570,6 +585,7 @@ function fromRankedQueue() {
   if (log.replay) { trace('partie ignorée : rediffusion'); return false; }   // la recherche reste en attente
   const q = queue, j = log.join; queue = null; log.join = null;
   const ok = j ? j.ranked : !log.seen || !!q?.ranked;
+  playMode = ok ? (j ? RANKED_PLAYLISTS[j.id] : q?.mode) || null : null;
   trace(`playlist ${j ? `rejointe ${j.id}` : q ? `recherchée ${q.mode || 'non ranked'}` : log.seen ? 'inconnue' : 'sans log'} : ${ok ? 'comptée' : 'ignorée'}`);
   return ok;
 }
