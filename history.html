@@ -5,23 +5,37 @@
 <title>Historique RL</title>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/geist/index.css">
 <style>
-  :root { --bg: #0b0b0b; --tile: #151515; --line: #232323; --fg: #fff; --mute: #8a8a8a; --dim: #2c2c2c; --hue: 46deg; --sat: 1.1;
+  :root { --bg: #0b0b0b; --tile: #151515; --line: #232323; --fg: #fff; --mute: #8a8a8a; --up: #22C55E; --down: #F97316; --rank: #c79bff; --dim: #2c2c2c; --hue: 46deg; --sat: 1.1;
     --font: "Geist Variable", "Segoe UI", system-ui, sans-serif; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scrollbar-gutter: stable; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--font); font-feature-settings: "tnum"; letter-spacing: -.01em; }
   body { display: flex; flex-direction: column; }
+  :focus-visible { outline: 1.5px solid #fff; outline-offset: 1px; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: #262626; border-radius: 5px; }
 
   /* barre du haut : rang actuel, modes, export */
-  header { display: flex; align-items: center; gap: 14px; padding: 16px 28px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 28px; }
+  header nav, #export { flex-shrink: 0; }
+  #now small { display: block; font-size: 12px; color: var(--mute); font-weight: 400; margin-top: 3px; }
   header img { width: 34px; height: 34px; object-fit: contain; }
   #now { font-size: 15px; font-weight: 500; } #now span { color: var(--mute); font-weight: 400; margin-left: 8px; }
-  #modes, #season { margin-left: auto; display: flex; gap: 2px; background: var(--tile); border-radius: 10px; padding: 3px; }
+  #view { align-self: flex-start; margin: 0 28px 12px; }
+  #modes, #season { margin-left: auto; }
+  #modes, #season, #view { position: relative; display: flex; gap: 2px; background: var(--tile); border-radius: 10px; padding: 3px; }
   #season[hidden] { display: none; } #season:not([hidden]) + #modes { margin-left: 0; }
-  #modes button, #season button { padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--mute); }
-  #modes button.on, #season button.on { background: #262626; color: var(--fg); }
+  #modes button, #season button, #view button { position: relative; padding: 5px 12px; border-radius: 8px; font-size: 13px; color: var(--mute); transition: color .18s; }
+  #modes button.on, #season button.on, #view button.on { color: var(--fg); }
+  .pill { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 8px; background: #262626; transition: transform .18s ease-out, width .18s ease-out; }
   #export { font-size: 13px; color: var(--mute); padding: 6px 4px; } #export:hover { color: var(--fg); }
+
+  /* panneaux dépliables : hauteur animée sans JS */
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; opacity: 0; overflow: clip; transition: height .18s ease-out, opacity .18s ease-out, content-visibility .18s allow-discrete; }
+  details[open]::details-content { height: auto; opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { *, ::after, ::details-content { transition: none !important; } }
 
   /* courbe de MMR sur tout l'historique du mode ; le jour sélectionné est surligné */
   /* bilan du mode sur tout l'historique */
@@ -30,63 +44,98 @@
   #stats div { background: var(--tile); border-radius: 14px; padding: 11px 14px; min-width: 0; }
   #stats small, #stats span { display: block; font-size: 11.5px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #stats b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.03em; margin: 3px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #all { margin: 0 28px 12px; background: var(--tile); border-radius: 16px; padding: 14px 18px 10px; }
+  /* bilan : calendrier d'activité, tendances, coéquipiers */
+  #bilan { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 12px; padding: 0 28px 24px; }
+  #bilan > section, .panel { background: var(--tile); border-radius: 20px; padding: 18px 20px; min-width: 0; }
+  h2 { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 14px; font-size: 14px; font-weight: 500; } h2 small { font-size: 12px; font-weight: 400; color: var(--mute); }
+  .cal { display: grid; grid-template: 16px repeat(7, 17px) / 28px; grid-auto-columns: minmax(15px, 26px); gap: 4px; font-size: 11px; color: var(--mute); white-space: nowrap; overflow: hidden; padding: 2px; }
+  .cal i, .cal button { padding: 0; border-radius: 4px; background: #1f1f1f; }
+  .cal button { transition: transform .12s ease-out; } .cal button:hover { transform: scale(1.2); }
+  .cal button.on, .cal button:focus-visible { outline: 1.5px solid #fff; outline-offset: 1px; }
+  .legend { display: flex; align-items: center; gap: 4px; margin-top: 12px; font-size: 11px; color: var(--mute); } .legend i { width: 11px; height: 11px; border-radius: 3px; } .legend span { margin: 0 4px; }
+  #trends > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  #trends section { font-size: 12px; line-height: 1.65; }
+  #trends section div { display: flex; justify-content: space-between; gap: 6px; }
+  #trends .few, #trends small { color: var(--mute); }
+  #mates { grid-column: 2; grid-row: 1 / 3; height: 0; min-height: 100%; overflow-y: auto; }
+  .mate { display: grid; grid-template-columns: 22px minmax(0, 1fr) 64px 92px 52px; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .mate.head { border: 0; padding: 0 0 6px; font-size: 11.5px; color: var(--mute); }
+  .mate > :nth-child(n+3) { text-align: right; } .mate .n { color: var(--mute); text-align: center; }
+  .mate .n.top { width: 22px; height: 22px; line-height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--rank) 22%, transparent); color: var(--rank); font-size: 12px; font-weight: 600; }
+  .mate .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .mate .p { color: var(--mute); }
+  .mate .wr { display: flex; align-items: center; justify-content: flex-end; gap: 8px; } .mate .wr i { flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--rank) var(--w), var(--dim) 0); }
+  .pos { color: var(--up); } .neg { color: var(--down); } .mate b { font-weight: 600; }
+  #all { margin: 0 28px 12px; background: radial-gradient(90% 110% at 50% 100%, color-mix(in srgb, var(--rank) 15%, transparent), transparent 75%), var(--tile); border-radius: 16px; padding: 14px 18px 10px; }
   #all .h { display: flex; align-items: baseline; gap: 14px; font-size: 13px; color: var(--mute); }
   #all .h b { color: var(--fg); font-weight: 500; font-size: 14px; } #all .h span:last-child { margin-left: auto; }
-  #all .plot { display: grid; grid-template-columns: 40px 1fr; gap: 8px; margin-top: 10px; }
+  #all .plot { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; margin-top: 30px; }
   #all .yl { position: relative; height: 120px; font-size: 11px; color: var(--mute); text-align: right; }
   #all .yl span { position: absolute; right: 0; transform: translateY(-50%); }
   #all .area { position: relative; height: 142px; cursor: crosshair; }
-  #all svg { display: block; width: 100%; height: 120px; overflow: visible; }
+  #all canvas { position: absolute; inset: 0 auto auto 0; width: 100%; height: 120px; }
+  #all .yr { position: relative; width: 108px; height: 120px; }
+  #all .step { position: absolute; left: 4px; transform: translateY(-50%); font-size: 11px; white-space: nowrap; }
+  #all .max { position: absolute; padding: 3px 9px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(30, 30, 30, .85); font-size: 11.5px; white-space: nowrap; pointer-events: none; }
+  #all .max b { font-weight: 600; margin-left: 4px; }
+  #all svg { position: relative; display: block; width: 100%; height: 120px; overflow: visible; }
   #all .xl { position: relative; height: 22px; font-size: 11px; color: var(--mute); }
   #all .xl span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
   #all .vl { position: absolute; top: 0; height: 120px; width: 1px; background: rgba(255, 255, 255, .25); pointer-events: none; }
   #all .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .18); pointer-events: none; }
+  #all .end { position: absolute; right: -3.5px; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #fff; pointer-events: none; }
   #all .tip { position: absolute; transform: translateX(-50%); background: #fff; color: #0b0b0b; border-radius: 10px; padding: 7px 10px; font-size: 13px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
   #all .tip b { font-weight: 600; } #all .tip small { color: #6b6b6b; font-size: 11.5px; }
   #all .tip .w { color: #15803d; font-weight: 600; } #all .tip .l { color: #c2410c; font-weight: 600; }
   footer { padding: 0 28px 14px; font-size: 11px; color: #5c5c5c; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr; gap: 12px; padding: 0 28px 24px; }
+  main { flex: 1; min-height: 500px; display: grid; grid-template: minmax(0, 1fr) / 340px minmax(0, 1fr); gap: 12px; padding: 0 28px 24px; }
 
   /* liste des jours */
-  #days { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
-  .day { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; text-align: left; padding: 13px 16px; border-radius: 14px; background: var(--tile); }
-  .day:hover { background: #1a1a1a; } .day.on { background: #fff; color: #0b0b0b; }
-  .day .d { font-size: 14px; font-weight: 500; } .day .g { font-size: 22px; font-weight: 600; letter-spacing: -.04em; }
-  .day .r { font-size: 12px; color: var(--mute); grid-column: 2; text-align: right; }
-  .day.on .r { color: #6b6b6b; }
+  #daybox { display: flex; flex-direction: column; min-height: 0; padding-right: 10px; } #daybox h2 { padding-right: 10px; }
+  #days { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+  .day { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 10px; width: 100%; text-align: left; padding: 11px 12px; border-top: 1px solid var(--line); }
+  .day:hover { background: #1b1b1b; }
+  .day.on { background: color-mix(in srgb, var(--rank) 13%, transparent); border-radius: 12px; border-color: transparent; } .day.on + .day { border-color: transparent; }
+  .day .d { font-size: 13.5px; font-weight: 500; } .day .g { font-size: 15px; font-weight: 600; text-align: right; }
+  .day .r { font-size: 12px; color: var(--mute); text-align: right; }
   .dots { display: flex; flex-wrap: wrap; gap: 3px; }
-  .dots i { width: 7px; height: 7px; border-radius: 2px; background: var(--dim); } .dots i.w { background: var(--fg); }
-  .day.on .dots i { background: #d4d4d4; } .day.on .dots i.w { background: #0b0b0b; }
+  .dots i { width: 7px; height: 7px; border-radius: 2px; background: color-mix(in srgb, var(--down) 45%, #1f1f1f); } .dots i.w { background: var(--up); }
 
   /* récap du jour */
-  #recap { overflow-y: auto; background: var(--tile); border-radius: 20px; padding: 28px 32px; }
-  .when { font-size: 14px; color: var(--mute); } .when b { color: var(--fg); font-weight: 500; margin-right: 8px; }
-  .hero { display: flex; align-items: flex-end; gap: 28px; margin-top: 10px; }
+  #recap { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; min-height: 0; min-width: 0; }
+  .sum .in { display: flex; align-items: center; gap: 28px; }
   /* le gain du jour : chiffres remplis par l'image floue teintée au rang, comme sur la carte */
-  .gain { font-size: 120px; font-weight: 600; letter-spacing: -.06em; line-height: 1.05; padding: 0 6px 4px 0; margin: -8px 0 -10px;
+  .gain { font-size: 54px; font-weight: 600; letter-spacing: -.055em; line-height: 1; padding: 0 4px 4px 0;
     background: url(ranks/texture.png) center / cover; -webkit-background-clip: text; color: transparent;
     filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
-  .hero .side { padding-bottom: 6px; }
-  .rec { font-size: 26px; font-weight: 500; letter-spacing: -.04em; } .rec span { color: var(--mute); }
-  .mmr { font-size: 14px; color: var(--mute); margin-top: 4px; } .mmr b { color: var(--fg); font-weight: 500; }
-  .strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 26px; }
-  .strip i { width: 22px; height: 22px; border-radius: 6px; background: var(--dim); } .strip i.w { background: var(--fg); }
-  #curve { display: block; width: 100%; height: 90px; margin-top: 22px; overflow: visible; }
-  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
-  .fact { background: var(--bg); border-radius: 14px; padding: 14px 16px; min-width: 0; }
-  .fact .k { font-size: 12px; color: var(--mute); } .fact .v { font-size: 20px; font-weight: 500; letter-spacing: -.03em; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .fact .v small { font-size: 13px; color: var(--mute); font-weight: 400; margin-left: 6px; }
+  .rec { font-size: 15px; font-weight: 500; white-space: nowrap; } .rec span { color: var(--mute); }
+  .mmr { font-size: 13px; color: var(--mute); margin-top: 4px; white-space: nowrap; } .mmr b { color: var(--fg); font-weight: 500; }
+  .mini { position: relative; flex: 1; min-width: 80px; height: 64px; cursor: pointer; }
+  .mini canvas, .mini svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .facts { display: flex; gap: 24px; } .fact { max-width: 150px; min-width: 0; }
+  .fact .k { font-size: 11.5px; color: var(--mute); white-space: nowrap; } .fact .v { font-size: 17px; font-weight: 600; letter-spacing: -.03em; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fact .v small { font-size: 11.5px; color: var(--mute); font-weight: 400; letter-spacing: 0; margin-left: 5px; }
 
   /* parties du jour */
-  .games { margin-top: 26px; }
-  .game { display: grid; grid-template-columns: 52px 22px 44px 64px 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
-  .game .t { color: var(--mute); } .game i { width: 14px; height: 14px; border-radius: 4px; background: var(--dim); } .game i.w { background: var(--fg); }
-  .game .sc { font-weight: 500; } .game .who { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .game .me { color: var(--mute); white-space: nowrap; } .game .me b { color: var(--fg); font-weight: 500; }
-  /* gain de la partie, même matière que le gros chiffre ; « ≈ » = estimé */
-  .game .dg { font-weight: 600; background: url(ranks/texture.png) center / cover; -webkit-background-clip: text; color: transparent;
-    filter: hue-rotate(var(--hue)) saturate(var(--sat)) brightness(2.9); }
+  .list { display: flex; flex-direction: column; min-height: 0; padding-right: 10px !important; } .list h2 { padding-right: 10px; }
+  .games { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+  .game { display: grid; grid-template-columns: 46px 84px 48px minmax(0, 1fr) 46px 52px 46px 62px 12px; align-items: center; gap: 12px; padding: 10px 6px; border-top: 1px solid var(--line); font-size: 13.5px; cursor: pointer; list-style: none; }
+  .game.head { position: sticky; top: 0; z-index: 1; background: var(--tile); border: 0; padding: 0 6px 7px; font-size: 11.5px; color: var(--mute); cursor: default; }
+  .game:not(.head)::after { content: '›'; color: var(--mute); text-align: center; line-height: 10px; transition: transform .18s ease-out; }
+  .game:not(.head):hover, details[open] > .game { background: #1b1b1b; }
+  details[open] > .game::after { transform: rotate(90deg); }
+  .game .num { text-align: right; } .game .t, .game .st { color: var(--mute); } .game .sc { font-weight: 600; }
+  .game .res { display: flex; align-items: center; gap: 8px; } .game .res::before { content: ''; width: 3px; height: 16px; border-radius: 2px; background: var(--down); } .game .res.w::before { background: var(--up); }
+  .game .dg { font-weight: 600; } .game .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .detail { padding: 12px 14px; border-radius: 0 0 10px 10px; background: var(--bg); color: var(--mute); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+  .detail b { color: var(--fg); font-weight: 500; }
+  @media (max-width: 1050px) {
+    main { grid-template-columns: 250px minmax(0, 1fr); }
+    #bilan { grid-template: none / minmax(0, 1fr); } #mates { grid-area: auto; height: auto; min-height: 0; }
+    #now { max-width: 270px; }
+    .mini, .game .st { display: none; }
+    .sum .in { gap: 18px; justify-content: space-between; } .facts { gap: 16px; } .fact:first-child { display: none; } .gain { font-size: 42px; }
+    .game { grid-template-columns: 42px 80px 40px minmax(0, 1fr) 54px 12px; gap: 8px; }
+  }
   .tagx { font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
   .empty { color: var(--mute); font-size: 15px; padding: 40px 0; }
 </style>
@@ -95,7 +144,9 @@
 <header><img id="rk" alt="" hidden><div id="now"></div><nav id="season" hidden></nav><nav id="modes"></nav><button id="export">Exporter CSV</button></header>
 <section id="stats" hidden></section>
 <section id="all"></section>
-<main><nav id="days"></nav><section id="recap"></section></main>
+<nav id="view"></nav>
+<main><section id="daybox" class="panel"><h2>Journées<small></small></h2><nav id="days"></nav></section><section id="recap"></section></main>
+<div id="bilan" hidden><section id="cal"></section><section id="trends"><h2>Tendances</h2><div></div></section><section id="mates"></section></div>
 <footer>Portions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. This material is not official and is not endorsed by Epic.</footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -113,96 +164,185 @@ function dayName(key) {
   return key === today ? ["Aujourd'hui", date] : key === yest ? ['Hier', date] : [date, ''];
 }
 
-let data = { sessions: [], ranks: [] }, mode = null, selected = null;
+let data = { sessions: [], ranks: [] }, mode = null, selected = null, view = 'games';
 // Filtre Saison en cours / Tout : retenu entre deux ouvertures.
 let allTime = false; try { allTime = localStorage.getItem('allTime') === '1'; } catch {}
 const seasonStart = () => (!allTime && data.season ? Date.parse(data.season.start) : -Infinity);
 
 // Toutes les parties d'un mode, dans l'ordre, avec le MMR avant/après (±per estimé, correction de session sur la dernière partie).
-function gamesOf(m) {
+function gamesOf(m, from = seasonStart()) {
   const out = [];
   for (const s of data.sessions.filter(s => (s.mode || '2v2') === m)) {
     let mmr = s.startMmr;
     const a = s.games || [], est = g => (g.r === 'W' ? s.per : -s.per);
     // Vrai gain quand le jeu l'a donné (g.gain), sinon ±per. L'écart restant avec le total réel de la session
-    // va sur la dernière partie estimée.
+    // va sur la dernière estimation ou, si tout est connu, reste une correction distincte du gain réel.
     const rest = a.reduce((x, g) => x + est(g), 0) + (s.fix || 0) - a.reduce((x, g) => x + (g.gain ?? est(g)), 0);
     const lastEst = a.findLastIndex(g => g.gain == null);
     a.forEach((g, i) => {
-      const d = (g.gain ?? est(g)) + (i === lastEst ? rest : 0);
-      out.push({ ...g, t: g.t || s.startedAt, d, real: g.gain != null, before: mmr, after: mmr == null ? null : mmr + d });
+      const correction = lastEst < 0 && i === a.length - 1 ? rest : 0;
+      const d = (g.gain ?? est(g)) + (i === lastEst ? rest : 0) + correction;
+      out.push({ ...g, t: g.t || s.startedAt, d, correction, real: g.gain != null, before: mmr, after: mmr == null ? null : mmr + d,
+        hour: g.t ? new Date(g.t).getHours() : null, position: i + 1, afterLosses: i >= 2 && a[i - 1].r === 'L' && a[i - 2].r === 'L' });
       if (mmr != null) mmr += d;
     });
   }
-  const from = seasonStart();   // MMR calculé sur tout l'historique, puis filtré
-  return out.filter(g => g.t >= from).sort((a, b) => a.t - b.t);
+  return out.filter(g => g.t >= from)   // MMR calculé sur tout l'historique, puis filtré
+    .sort((a, b) => a.t - b.t);
 }
-function daysOf(m) {
+function daysOf(games) {
   const map = new Map();
-  for (const g of gamesOf(m)) { const k = dayKey(g.t); if (!map.has(k)) map.set(k, []); map.get(k).push(g); }
+  for (const g of games) { const k = dayKey(g.t); if (!map.has(k)) map.set(k, []); map.get(k).push(g); }
   return [...map].map(([key, games]) => ({ key, games, w: games.filter(g => g.r === 'W').length, gain: games.reduce((a, g) => a + g.d, 0) })).reverse();
 }
-const dots = games => games.map(g => `<i${g.r === 'W' ? ' class="w"' : ''} title="${hm(g.t)}"></i>`).join('');
+const tone = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const dots = games => games.map(g => `<i${g.r === 'W' ? ' class="w"' : ''} title="${g.hour == null ? '—' : hm(g.t)}"></i>`).join('');
 
 // Courbe de tout l'historique du mode : axes (MMR à gauche, dates en bas), survol = point + infos de la partie.
-let allG = [];
-function renderAll() {
-  const g = allG = gamesOf(mode).filter(x => x.after != null);
-  if (g.length < 2) { $('all').hidden = true; return; }
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const RANK_COLORS = ['#e0a06a', '#c8d0dc', '#ffd166', '#6fe3e6', '#7fb2ff', '#c79bff', '#ff8f8f', '#f4f4f5'];
+const colorOf = t => RANK_COLORS[Math.min(7, Math.floor((t - 1) / 3))];
+let drawn = '';   // mode et période déjà tracés : la courbe ne s'anime qu'à leur changement
+const gameGain = x => (x.real ? signed(x.gain) : '≈' + signed(x.d)) + (x.correction ? ` (corr. ${signed(x.correction)})` : '');
+function pointIndex(e, count) {
+  const r = e.currentTarget.getBoundingClientRect();
+  return Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (count - 1));
+}
+// Relief en points sous la courbe : la crête suit le MMR, et chaque point a la couleur du rang à sa hauteur (mmrAt : y -> MMR).
+function relief(c, ys, mmrAt) {
+  const w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio, rows = Math.round(h / 6), x2 = c.getContext('2d');
+  c.width = w * dpr; c.height = h * dpr; x2.scale(dpr, dpr);
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--rank');
+  for (let k = 0; k < rows; k++) for (let x = k % 2 * 2.5; x < w; x += 5) {
+    const i = x / w * (ys.length - 1), j = Math.floor(i), top = ys[j] + ((ys[j + 1] ?? ys[j]) - ys[j]) * (i - j);
+    const q = k / (rows - 1), high = 1 - top / h;
+    const y = top + (h - top) * q ** 1.15 + Math.sin(x * .025 + k * .6) * 10 * q * (1 - q), t = tierAt(mmrAt(y));
+    x2.fillStyle = t ? colorOf(t) : color;
+    x2.globalAlpha = (1 - q) * (.5 + .5 * high) * (t ? [.5, .72, 1][(t - 1) % 3] : 1);   // I, II, III : de plus en plus vif
+    x2.fillRect(x, y, 1.8, 1.8);
+  }
+}
+let dayPts = null, redraw = () => {}; addEventListener('resize', () => redraw());
+function renderAll(history, targets) {
+  const games = history.filter(x => x.after != null);
+  if (!games.length) { $('all').hidden = true; return; }
+  const g = [{ t: games[0].t, after: games[0].before, start: true }, ...games];
   $('all').hidden = false;
   const pts = g.map(x => x.after), mn = Math.min(...pts), mx = Math.max(...pts), W = 1000, H = 120;
-  const lo = Math.floor(mn / 50) * 50, hi = Math.ceil(mx / 50) * 50;
+  const lo = Math.floor(mn / 50) * 50, hi = Math.max(lo + 50, Math.ceil(mx / 50) * 50);
   const X = i => (i * W / (g.length - 1)), Y = v => H - (v - lo) / (hi - lo || 1) * H;
   const line = pts.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
   const idx = g.map((x, i) => dayKey(x.t) === selected ? i : -1).filter(i => i >= 0);
-  const band = idx.length ? `<rect x="${X(Math.max(0, idx[0] - .5)).toFixed(1)}" y="0" width="${Math.max(6, X(idx.at(-1) + .5) - X(idx[0] - .5)).toFixed(1)}" height="${H}" fill="#fff" opacity=".06"/>` : '';
+  const left = X(Math.max(0, idx[0] - .5)), right = X(Math.min(g.length - 1, idx.at(-1) + .5));
+  const band = idx.length ? `<rect x="${left}" y="0" width="${Math.max(6, right - left)}" height="${H}" fill="#fff" opacity=".06"/>` : '';
   // graduations : tous les 50 MMR (au plus 5), et une date au début de chaque jour (espacées)
   const step = Math.max(50, Math.ceil((hi - lo) / 4 / 50) * 50), ys = [];
   for (let v = lo; v <= hi; v += step) ys.push(v);
-  const grid = ys.map(v => `<line x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#fff" opacity=".06"/>`).join('');
+  const tiers = (data.starts?.[mode] || []).flatMap((v, i) => i && i % 4 === 0 && v > lo && v < hi ? [{ v, t: i / 4 + 1 }] : []);
+  const steps = tiers.length > 5 ? tiers.filter(x => (x.t - 1) % 3 === 0) : tiers;   // beaucoup de paliers : seulement les changements de rang
+  const grid = steps.length ? steps.map(x => `<line x1="0" x2="${W}" y1="${Y(x.v)}" y2="${Y(x.v)}" stroke="${colorOf(x.t)}" opacity=".3"/>`).join('')
+    : ys.map(v => `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" opacity=".06"/>`).join('');
+  const stepLabels = steps.map(x => `<span class="step" style="top:${Y(x.v)}px;color:${colorOf(x.t)}">${rankLabel(x)}</span>`).join('');
+  const guides = targets.filter(t => t.value >= lo && t.value <= hi && !tiers.some(x => x.v === t.value)).map(t =>
+    `<line x1="0" x2="${W}" y1="${Y(t.value)}" y2="${Y(t.value)}" stroke="#fff" opacity=".3" stroke-dasharray="4 5"><title>${esc(t.label)}</title></line>`).join('');
   const yl = ys.map(v => `<span style="top:${(Y(v) / H * 100).toFixed(2)}%">${v}</span>`).join('');
+  const top = (X(pts.lastIndexOf(mx)) / W * 100).toFixed(2);
   const xs = []; let lastX = -1e9;
   g.forEach((x, i) => { if (i && dayKey(x.t) === dayKey(g[i - 1].t)) return; const px = X(i) / W * 100; if (px - lastX < 9) return; lastX = px;
     xs.push(`<span style="left:${px.toFixed(2)}%">${new Date(x.t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>`); });
-  $('all').innerHTML = `<div class="h"><b>${allTime || !data.season ? 'Toute ta courbe' : `Ta ${esc(data.season.name.toLowerCase())}`} ${esc(mode)}</b><span>${g.length} parties</span><span>min ${mn} · max ${mx}</span><span>${pts[0]} → ${pts.at(-1)} MMR</span></div>
+  $('all').innerHTML = `<div class="h"><b>${allTime || !data.season ? 'Toute ta courbe' : `Ta ${esc(data.season.name.toLowerCase())}`} ${esc(mode)}</b><span>${games.length} partie${games.length > 1 ? 's' : ''}</span><span>min ${mn}</span><span>${pts[0]} → ${pts.at(-1)} MMR</span></div>
     <div class="plot"><div class="yl">${yl}</div><div class="area">
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${band}<polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-      <i class="vl" hidden></i><i class="dot" hidden></i><div class="tip" hidden></div><div class="xl">${xs.join('')}</div></div></div>`;
+      <canvas></canvas><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${guides}${band}<g class="trace"><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></svg>
+      <i class="end" style="top:${Y(pts.at(-1)).toFixed(1)}px"></i><div class="max" style="left:${top}%;top:${(Y(mx) - 32).toFixed(1)}px;transform:translateX(-${top}%)">Max<b>${mx}</b></div>
+      <i class="vl" hidden></i><i class="dot" hidden></i><div class="tip" hidden></div><div class="xl">${xs.join('')}</div></div>${steps.length ? `<div class="yr">${stepLabels}</div>` : ''}</div>`;
   const area = $('all').querySelector('.area'), vl = area.querySelector('.vl'), dot = area.querySelector('.dot'), tip = area.querySelector('.tip');
+  const cv = area.querySelector('canvas');
+  (redraw = () => { if (cv.isConnected && cv.clientWidth) relief(cv, pts.map(Y), y => hi - y / H * (hi - lo)); const d = $('dayrelief'); if (d?.clientWidth) relief(d, dayPts.ys, dayPts.at); })();
+  if (drawn !== mode + allTime && !calm.matches) {
+    for (const [e, y] of [[cv, 0], [area.querySelector('.max'), 1]]) e.animate(y ? { opacity: [0, 0, 1] } : { clipPath: ['inset(0 100% 0 0)', 'inset(0)'] }, { duration: y ? 500 : 400, easing: 'ease-out' });
+    area.querySelector('.trace').animate({ clipPath: ['inset(-5% 100% -5% 0)', 'inset(-5% 0 -5% 0)'] }, { duration: 400, easing: 'ease-out' });
+    area.querySelector('.end').animate({ opacity: [0, 0, 1] }, 500);
+  }
+  drawn = mode + allTime;
   area.onmousemove = e => {
-    const r = area.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (g.length - 1)), x = g[i];
+    const r = area.getBoundingClientRect(), i = pointIndex(e, g.length), x = g[i];
     const px = X(i) / W * r.width, py = Y(x.after) / H * (r.height - 22);
     vl.hidden = dot.hidden = tip.hidden = false;
     vl.style.left = dot.style.left = px + 'px'; dot.style.top = py + 'px';
-    const d = new Date(x.t), when = cap(d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })) + ' · ' + hm(x.t);
-    tip.innerHTML = `<b>${x.after}</b> MMR <span class="${x.r === 'W' ? 'w' : 'l'}">${x.real ? '' : '≈'}${signed(x.d)}</span><br><small>${when} · ${x.r === 'W' ? 'Victoire' : 'Défaite'}${x.us != null ? ` ${x.us}–${x.them}` : ''}</small>`;
-    tip.style.left = Math.min(Math.max(px, 70), r.width - 70) + 'px'; tip.style.top = Math.max(py - 54, -6) + 'px';
+    const d = new Date(x.t), when = cap(d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })) + (x.hour == null ? '' : ' · ' + hm(x.t));
+    tip.innerHTML = x.start ? `<b>${x.after}</b> MMR · Départ` :
+      `<b>${x.after}</b> MMR <span class="${x.r === 'W' ? 'w' : 'l'}">${gameGain(x)}</span><br><small>${when} · ${x.r === 'W' ? 'Victoire' : 'Défaite'} ${score(x)}</small>`;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = Math.min(Math.max(px, half), r.width - half) + 'px'; tip.style.top = Math.max(py - 54, -6) + 'px';
   };
   area.onmouseleave = () => { vl.hidden = dot.hidden = tip.hidden = true; };
+  area.onclick = e => {
+    const game = g[Math.max(1, pointIndex(e, g.length))];
+    selected = dayKey(game.t); view = 'games';
+    render(history.indexOf(game));
+  };
 }
-function render() {
+function rankTargets(r) {
+  const starts = data.starts?.[mode];
+  if (!starts?.length || !r?.rank || !Number.isFinite(r.mmr)) return [];
+  const a = r.est ? '≈' : '';   // MMR estimé : écarts approximatifs
+  const targets = [], next = starts[r.rank.t * 4];
+  if (Number.isFinite(r.peak) && r.peak >= r.mmr) {
+    targets.push({ value: r.peak, label: r.peak === r.mmr ? 'Pic égalé' : `À ${a}${r.peak - r.mmr} MMR de ton pic` });
+  }
+  if (next > r.mmr) targets.push({ value: next, label: `${rankLabel({ t: r.rank.t + 1 })} dans ${a}${next - r.mmr} MMR` });
+  return targets;
+}
+// Sélecteur : les boutons restent en place (sinon la pastille ne peut pas glisser), seule la sélection change.
+function segment(nav, items, on) {
+  const key = items.join();
+  if (nav.dataset.key !== key) {
+    nav.dataset.key = key;
+    nav.innerHTML = '<i class="pill"></i>' + items.map(([v, l]) => `<button data-v="${esc(v)}">${esc(l)}</button>`).join('');
+  }
+  for (const b of nav.querySelectorAll('button')) { b.classList.toggle('on', b.dataset.v === on); b.setAttribute('aria-pressed', b.dataset.v === on); }
+  placePill(nav);
+}
+function placePill(nav) {
+  const b = nav.querySelector('.on'), p = nav.querySelector('.pill');
+  if (b) { p.style.width = b.offsetWidth + 'px'; p.style.transform = `translateX(${b.offsetLeft}px)`; }
+}
+document.fonts.ready.then(() => ['season', 'modes', 'view'].forEach(id => placePill($(id))));   // largeurs définitives
+function render(gameIndex = -1) {
   const modes = ['1v1', '2v2', '3v3'].filter(m => data.sessions.some(s => (s.mode || '2v2') === m && s.games?.length));
   if (!modes.includes(mode)) mode = modes.includes('2v2') ? '2v2' : modes[0] || '2v2';
   $('season').hidden = !data.season;
-  if (data.season) $('season').innerHTML = [[false, data.season.name], [true, 'Tout']].map(([a, l]) => `<button data-a="${a ? 1 : 0}" class="${a === allTime ? 'on' : ''}">${esc(l)}</button>`).join('');
-  $('modes').innerHTML = modes.map(m => `<button data-m="${m}" class="${m === mode ? 'on' : ''}">${m}</button>`).join('');
+  if (data.season) segment($('season'), [['0', data.season.name], ['1', 'Tout']], allTime ? '1' : '0');
+  segment($('modes'), modes.map(m => [m, m]), mode);
+  segment($('view'), [['games', 'Parties'], ['bilan', 'Bilan']], view);
+  document.querySelector('main').hidden = view !== 'games'; $('bilan').hidden = view === 'games';
 
   const r = (data.ranks || []).find(x => x.mode === mode);
   $('rk').hidden = !r?.rank; if (r?.rank) $('rk').src = `rl://assets/ranks/${r.rank.t}.webp`;
-  $('now').innerHTML = r ? `${r.rank ? esc(rankLabel(r.rank)) : mode}<span>${r.mmr != null ? `${r.mmr} MMR` : ''}${r.peak != null ? ` · pic ${r.peak}` : ''}</span>` : '';
+  const targets = rankTargets(r);
+  $('now').innerHTML = r ? `${r.rank ? esc(rankLabel(r.rank)) : mode}<span>${r.mmr != null ? `${r.est ? '≈' : ''}${r.mmr} MMR` : ''}${r.peak != null ? ` · pic ${r.peak}` : ''}</span>
+    ${targets.length ? `<small>${targets.map(t => esc(t.label)).join(' · ')}</small>` : ''}` : '';
   // Même teinte que la carte : l'image est bleue, on la tourne vers la couleur du rang.
   const f = r?.rank ? Math.min(7, Math.floor((r.rank.t - 1) / 3)) : 5;
   const [hue, sat] = [[170, 1], [0, 0], [190, 1.1], [-30, 1], [0, 1], [46, 1.1], [140, 1.1], [0, 0]][f];
   document.documentElement.style.setProperty('--hue', hue + 'deg'); document.documentElement.style.setProperty('--sat', sat);
+  document.documentElement.style.setProperty('--rank', RANK_COLORS[f]);
 
-  const days = daysOf(mode);
+  const games = gamesOf(mode), days = daysOf(games);
   if (!days.some(d => d.key === selected)) selected = days[0]?.key ?? null;
   $('days').innerHTML = days.map(d => `<button class="day${d.key === selected ? ' on' : ''}" data-k="${d.key}">
-    <span class="d">${esc(dayName(d.key)[0])}</span><span class="g">${signed(d.gain)}</span>
+    <span class="d">${esc(dayName(d.key)[0])}</span><span class="g ${tone(d.gain)}">${signed(d.gain)}</span>
     <span class="dots">${dots(d.games)}</span><span class="r">${d.w}V ${d.games.length - d.w}D</span></button>`).join('');
-  renderRecap(days.find(d => d.key === selected));
-  renderStats();
-  renderAll();
+  $('daybox').querySelector('small').textContent = `${days.length} jour${days.length > 1 ? 's' : ''}`;
+  const day = days.find(d => d.key === selected);
+  renderRecap(day);
+  renderStats(games);
+  renderTrends(games); renderCal(); renderMates(games);
+  renderAll(games, targets);
+  if (gameIndex >= 0) {
+    $('days').querySelector('.on').scrollIntoView({ block: 'nearest' });
+    selectGame(day.games.length - 1 - day.games.indexOf(games[gameIndex]));
+  }
 }
 
 // Rang au début de chaque partie : même calcul que rank.js, avec les seuils envoyés par l'overlay.
@@ -213,15 +353,17 @@ const pct = (a, n) => n ? `${Math.round(a / n * 100)} %` : '—';
 const dec = v => v.toFixed(1).replace('.', ',');
 // Bilan du mode. Durée d'une partie ≈ écart avec la fin de la précédente (recherche comprise) ;
 // après une pause de plus de 20 min, on compte 7 min.
-function renderStats() {
-  const g = gamesOf(mode);
+function renderStats(g) {
   if (!g.length) { $('stats').hidden = true; return; }
   const w = g.filter(x => x.r === 'W').length;
   let best = 0, run = 0;
   for (const x of g) { run = x.r === 'W' ? run + 1 : 0; best = Math.max(best, run); }
   const last = g.at(-1).r, cur = g.length - 1 - g.findLastIndex(x => x.r !== last);
-  const mvp = g.filter(x => x.mvp).length;
-  const me = g.filter(x => x.me), avg = k => dec(me.reduce((a, x) => a + (x.me[k] || 0), 0) / (me.length || 1));
+  const { mvp, wins } = mvpStats(g);
+  const avg = k => {
+    const values = g.map(x => x.me?.[k]).filter(Number.isFinite);
+    return values.length ? dec(values.reduce((a, v) => a + v, 0) / values.length) : '—';
+  };
   const ms = g.map((x, i) => { const gap = i ? x.t - g[i - 1].t : Infinity; return gap > 0 && gap <= 20 * 60e3 ? gap : 7 * 60e3; });
   const tiers = new Map();
   g.forEach((x, i) => {
@@ -236,7 +378,7 @@ function renderStats() {
     tile('Parties', g.length, `${w}V ${g.length - w}D`),
     tile('Win rate', pct(w, g.length), `récent : ${pct(g.slice(-20).filter(x => x.r === 'W').length, Math.min(20, g.length))}`, 'Sur tes 20 dernières parties'),
     tile('Meilleure série', `${best} V`, `en cours : ${cur} ${last === 'W' ? 'V' : 'D'}`),
-    tile('MVP', mvp, `${pct(mvp, w)} de tes victoires`),
+    tile('MVP', mvp, wins ? `${pct(mvp, wins)} sur ${wins} V suivies` : '—', 'Victoires avec statistiques personnelles et statut MVP connus'),
     tile('Par partie', `${avg('goals')} buts`, `${avg('assists')} passes · ${avg('saves')} arrêts`),
     tile('Temps de jeu', `≈ ${dur(ms.reduce((a, b) => a + b, 0))}`, 'estimation', 'Recherches de partie comprises ; une pause de plus de 20 min compte 7 min'),
     byTime.length ? tile('Le plus joué', esc(byTime[0][0]), esc(`${dur(byTime[0][1].ms)} · ${pct(byTime[0][1].w, byTime[0][1].n)} V`),
@@ -245,50 +387,140 @@ function renderStats() {
   $('stats').hidden = false;
 }
 
+function renderTrends(games) {
+  $('trends').hidden = !games.length;
+  const row = (label, test) => {
+    const sample = games.filter(test), n = sample.length;
+    const rate = n >= 5 ? pct(sample.filter(g => g.r === 'W').length, n) : '—';
+    return `<div${n < 5 ? ' class="few"' : ''}><span>${label}</span><span>${n} partie${n > 1 ? 's' : ''} · ${rate}</span></div>`;
+  };
+  $('trends').querySelector('div').innerHTML = `
+    <section>Heure de fin${[0, 6, 12, 18].map(h => row(`${h}–${h + 6} h`, g => g.hour != null && g.hour >= h && g.hour < h + 6)).join('')}</section>
+    <section>Après 2 défaites d’affilée${row('Partie suivante', g => g.afterLosses)}
+      <small>Taux de victoire affiché dès 5 parties.</small></section>
+    <section>Position dans la session${row('1–5', g => g.position <= 5)}${row('6–10', g => g.position > 5 && g.position <= 10)}${row('11+', g => g.position > 10)}</section>`;
+}
+
+// Calendrier : une case par jour, teintée selon le MMR gagné ou perdu. Depuis la première partie (16 à 26 semaines), même filtré sur la saison.
+const heat = gain => gain ? `color-mix(in srgb, var(--${gain > 0 ? 'up' : 'down'}) ${[30, 50, 75, 100][Math.min(3, Math.floor(Math.abs(gain) / 20))]}%, #1f1f1f)` : '#5a5a5a';
+function renderCal() {
+  const days = new Map(daysOf(gamesOf(mode, -Infinity)).map(d => [d.key, d])), today = dayKey(Date.now());
+  const first = Math.min(Date.now(), ...[...days.values()].map(x => x.games[0].t)), WEEKS = Math.min(26, Math.max(16, Math.ceil((Date.now() - first) / 6048e5) + 1));
+  const d = new Date(today + 'T12:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 7 * (WEEKS - 1));   // un lundi
+  let cells = '', month = -1, played = 0;
+  for (let i = 0; i < WEEKS * 7; i++, d.setDate(d.getDate() + 1)) {
+    const key = dayKey(d.getTime()), col = Math.floor(i / 7) + 2, at = `grid-area:${i % 7 + 2}/${col}`, x = days.get(key);
+    if (key > today) break;
+    if (i % 7 === 0 && d.getMonth() !== month) { month = d.getMonth(); if (i || d.getDate() < 15) { cells += `<span style="grid-area:1/${col}">${d.toLocaleDateString('fr-FR', { month: 'short' })}</span>`; } }
+    if (!x) { cells += `<i style="${at}"></i>`; continue; }
+    played++;
+    const label = `${dayName(key)[0]} : ${signed(x.gain)} MMR, ${x.w}V ${x.games.length - x.w}D`;
+    cells += `<button data-k="${key}" class="${key === selected ? 'on' : ''}" style="${at};background:${heat(x.gain)}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
+  }
+  $('cal').innerHTML = `<h2>Activité ${esc(mode)}<small>${played} jour${played > 1 ? 's' : ''} de jeu · ${WEEKS} semaines</small></h2>
+    <div class="cal">${['Lun', 'Mer', 'Ven'].map((l, i) => `<span style="grid-area:${i * 2 + 2}/1">${l}</span>`).join('')}${cells}</div>
+    <div class="legend"><span>MMR perdu</span>${[-60, -40, -20, -1, 1, 20, 40, 60].map(v => `<i style="background:${heat(v)}"></i>`).join('')}<span>MMR gagné</span></div>`;
+}
+// Coéquipiers : au moins 2 parties ensemble, les plus fréquents d'abord. Le pseudo sert d'identité (pas d'identifiant enregistré).
+function renderMates(games) {
+  const by = new Map();
+  for (const g of games) for (const n of new Set((g.mates || []).map(m => m.name))) {
+    const o = by.get(n) || by.set(n, { n: 0, w: 0, gain: 0, est: false }).get(n);
+    o.n++; if (g.r === 'W') o.w++; o.gain += g.d; if (!g.real) o.est = true;
+  }
+  const top = [...by].filter(([, o]) => o.n > 1).sort((a, b) => b[1].n - a[1].n || b[1].gain - a[1].gain).slice(0, 20);
+  $('mates').innerHTML = `<h2>Coéquipiers<small>2 parties ensemble ou plus</small></h2>` + (top.length ? `<div class="mate head"><span></span><span>Joueur</span><span>Parties</span><span>Victoires</span><span>MMR</span></div>` + top.map(([n, o], i) => `<div class="mate">
+    <span class="n${i < 3 ? ' top' : ''}">${i + 1}</span><span class="who" title="${esc(n)}">${esc(n)}</span><span class="p">${o.n}</span>
+    <span class="wr"><i style="--w:${o.w / o.n * 100}%"></i>${Math.round(o.w / o.n * 100)} %</span>
+    <b class="${tone(o.gain)}" title="${o.est ? 'En partie estimé' : 'Vrais gains'}">${o.est ? '≈' : ''}${signed(o.gain)}</b></div>`).join('') : `<div class="empty">${mode === '1v1' ? 'Pas de coéquipier en 1v1.' : 'Personne avec qui tu as joué au moins 2 parties sur cette période.'}</div>`);
+}
+
+function mvpStats(games) {
+  const wins = games.filter(x => x.r === 'W' && x.me && typeof x.mvp === 'boolean');
+  return { mvp: wins.length ? wins.filter(x => x.mvp).length : '—', wins: wins.length };
+}
+const stat = n => Number.isFinite(n) ? n : '—';
+const score = x => x.us != null && x.them != null ? `${stat(x.us)}–${stat(x.them)}` : '';
+function gameDetail(x) {
+  const players = team => team?.map(p => `${esc(p.name || '—')} (${stat(p.score)})`).join(', ') || '—';
+  const events = [x.ot && 'Prolongation', x.ff && 'Abandon', x.left && 'Partie quittée', x.rejoined && 'Partie rejointe', x.correction && `Correction manuelle ${signed(x.correction)} MMR`].filter(Boolean);
+  const personal = [['Score', 'score'], ['Tirs', 'shots'], ['Démos', 'demos'], ['Touches', 'touches'], ['Arrêts', 'saves'], ['Buts', 'goals'], ['Passes', 'assists']];
+  return `<div class="detail">
+    <div>Arène <b>${esc((x.arena || '—').replace(/_P$/i, '').replaceAll('_', ' '))}</b> · Score final <b>${score(x) || '—'}</b>${events.length ? ' · ' + events.join(' · ') : ''}</div>
+    <div>${personal.map(([label, key]) => `${label} <b>${stat(x.me?.[key])}</b>`).join(' · ')}</div>
+    <div>Coéquipiers <b>${players(x.mates)}</b></div><div>Adversaires <b>${players(x.opps)}</b></div>
+  </div>`;
+}
+function selectGame(row) {
+  const game = $('recap').querySelectorAll('details')[row];
+  game.open = true;
+  game.scrollIntoView({ block: 'center' });
+}
+let shownDay = '';   // journée affichée dans le récap
 function renderRecap(d) {
-  if (!d) { $('recap').innerHTML = `<div class="empty">Aucune partie en ${esc(mode)} pour l'instant.</div>`; return; }
+  if (!d) { $('recap').innerHTML = `<div class="panel empty">Aucune partie en ${esc(mode)} pour l'instant.</div>`; shownDay = ''; dayPts = null; return; }
   const g = d.games, l = g.length - d.w, [title, sub] = dayName(d.key);
   const first = g[0].before, last = g.at(-1).after;
   // meilleure série de victoires, coéquipier le plus joué, MVP
   let best = 0, run = 0; for (const x of g) { run = x.r === 'W' ? run + 1 : 0; best = Math.max(best, run); }
-  const mates = {}; for (const x of g) for (const m of x.mates || []) { const o = mates[m.name] ??= { n: 0, w: 0 }; o.n++; if (x.r === 'W') o.w++; }
+  const mates = Object.create(null); for (const x of g) for (const m of x.mates || []) { const o = mates[m.name] ??= { n: 0, w: 0 }; o.n++; if (x.r === 'W') o.w++; }
   const top = Object.entries(mates).sort((a, b) => b[1].n - a[1].n)[0];
-  const mvp = g.filter(x => x.mvp).length;
-  const goals = g.reduce((a, x) => a + (x.me?.goals || 0), 0);
+  const { mvp, wins } = mvpStats(g);
+  const goals = g.map(x => x.me?.goals).filter(Number.isFinite);
   const facts = [
-    ['Meilleure série', best ? `${best} victoire${best > 1 ? 's' : ''}` : '—'],
-    top && top[1].n > 1 ? ['Coéquipier du jour', `${esc(top[0])}<small>${top[1].w}V ${top[1].n - top[1].w}D</small>`] : ['Buts marqués', `${goals}`],
-    ['MVP', `${mvp}<small>sur ${d.w} victoire${d.w > 1 ? 's' : ''}</small>`],
+    ['Meilleure série', best ? `${best} V` : '—'],
+    top && top[1].n > 1 ? ['Coéquipier du jour', `${esc(top[0])}<small>${top[1].w}V ${top[1].n - top[1].w}D</small>`] : ['Buts marqués', goals.length ? goals.reduce((a, v) => a + v, 0) : '—'],
+    ['MVP', wins ? `${mvp}<small>sur ${wins} V</small>` : '—'],
   ];
   // courbe du MMR sur la journée
-  const pts = first != null ? [first, ...g.map(x => x.after)] : [];
+  const pts = g.every(x => x.after != null) ? [first, ...g.map(x => x.after)] : [];
   let curve = '';
   if (pts.length > 2) {
-    const mn = Math.min(...pts), mx = Math.max(...pts), W = 1000, H = 90, y = v => (mx === mn ? H / 2 : H - 6 - (v - mn) / (mx - mn) * (H - 12));
+    const mn = Math.min(...pts), mx = Math.max(...pts), W = 1000, H = 64, top = 6, foot = 26;   // foot : place du relief sous le point le plus bas
+    const k = (H - top - foot) / (mx - mn || 1), y = v => top + (mx - v) * k;
     const P = pts.map((v, i) => `${(i * W / (pts.length - 1)).toFixed(1)},${y(v).toFixed(1)}`);
-    curve = `<svg id="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${P.join(' ')}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+    dayPts = { ys: pts.map(y), at: v => mx - (v - top) / k };
+    curve = `<div class="mini" id="curve"><canvas id="dayrelief"></canvas><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${P.join(' ')}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>`;
   }
+  const same = shownDay === mode + d.key, opened = same && $('recap').querySelector('details[open]')?.dataset.t;
   $('recap').innerHTML = `
-    <div class="when"><b>${esc(title)}</b>${esc(sub)}</div>
-    <div class="hero"><div class="gain">${signed(d.gain)}</div><div class="side">
-      <div class="rec">${d.w} victoire${d.w > 1 ? 's' : ''} <span>· ${l} défaite${l > 1 ? 's' : ''}</span></div>
-      <div class="mmr">${first != null ? `<b>${first}</b> → <b>${last}</b> MMR` : 'MMR de départ inconnu'}</div></div></div>
-    <div class="strip">${dots(g)}</div>${curve}
-    <div class="facts">${facts.map(([k, v]) => `<div class="fact"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>
-    <div class="games">${[...g].reverse().map(x => `<div class="game">
-      <span class="t">${hm(x.t)}</span><i${x.r === 'W' ? ' class="w"' : ''}></i>
-      <span class="dg" title="${x.real ? 'Vrai gain lu dans le jeu' : 'Estimation'}">${x.real ? '' : '≈'}${signed(x.d)}</span>
-      <span class="sc">${x.us != null ? `${x.us}–${x.them}` : x.r === 'W' ? 'Victoire' : 'Défaite'}</span>
+    <section class="panel sum"><h2>${esc(title)}<small>${esc(sub)}</small></h2><div class="in">
+      <div class="gain">${signed(d.gain)}</div>
+      <div><div class="rec">${d.w} victoire${d.w > 1 ? 's' : ''} <span>· ${l} défaite${l > 1 ? 's' : ''}</span></div>
+        <div class="mmr">${first != null ? `<b>${first}</b> → <b>${last ?? '—'}</b> MMR` : 'MMR de départ inconnu'}</div></div>
+      ${curve}<div class="facts">${facts.map(([k, v]) => `<div class="fact"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div></div></section>
+    <section class="panel list"><h2>Parties<small>${g.length} partie${g.length > 1 ? 's' : ''}</small></h2><div class="games">
+      <div class="game head"><span>Heure</span><span>Résultat</span><span>Score</span><span>Coéquipiers</span><span class="num st">Buts</span><span class="num st">Passes</span><span class="num st">Arrêts</span><span class="num">MMR</span><span></span></div>
+      ${[...g].reverse().map(x => `<details name="partie" data-t="${x.t}"><summary class="game">
+      <span class="t">${x.hour == null ? '—' : hm(x.t)}</span><span class="res${x.r === 'W' ? ' w' : ''}">${x.r === 'W' ? 'Victoire' : 'Défaite'}</span>
+      <span class="sc">${score(x) || '—'}</span>
       <span class="who">${(x.mates || []).map(m => esc(m.name)).join(', ') || (x.manual ? 'Ajoutée à la main' : '')}${x.ot ? '<span class="tagx">Prolongation</span>' : ''}${x.left ? '<span class="tagx">Quittée</span>' : x.ff ? '<span class="tagx">Abandon</span>' : ''}${x.mvp ? '<span class="tagx">MVP</span>' : ''}</span>
-      <span class="me">${x.me ? `<b>${x.me.goals}</b> but${x.me.goals > 1 ? 's' : ''} · <b>${x.me.assists}</b> passe${x.me.assists > 1 ? 's' : ''} · <b>${x.me.saves}</b> arrêt${x.me.saves > 1 ? 's' : ''}` : ''}</span></div>`).join('')}</div>`;
+      ${['goals', 'assists', 'saves'].map(k => `<span class="num st">${stat(x.me?.[k])}</span>`).join('')}
+      <span class="num dg ${tone(x.d)}" title="${x.real ? 'Vrai gain lu dans le jeu' : 'Estimation'}">${x.real ? signed(x.gain) : '≈' + signed(x.d)}</span></summary>${gameDetail(x)}</details>`).join('')}</div></section>`;
+  // Nouvelles données sur la même journée : la partie dépliée le reste. Autre journée : léger fondu.
+  if (opened) { const o = $('recap').querySelector(`details[data-t="${opened}"]`); if (o) o.open = true; }
+  if (!same && !calm.matches) for (const c of $('recap').children) c.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 140, easing: 'ease-out' });
+  shownDay = mode + d.key;
+  if (curve) $('curve').onclick = e => selectGame(g.length - Math.max(1, pointIndex(e, pts.length)));
 }
 
 $('season').addEventListener('click', e => {
-  const a = e.target.closest('button')?.dataset.a; if (a == null) return;
+  const a = e.target.closest('button')?.dataset.v; if (a == null) return;
   allTime = a === '1'; try { localStorage.setItem('allTime', a); } catch {}
   selected = null; render();
 });
-$('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) { mode = m; selected = null; render(); } });
+$('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.v; if (m) { mode = m; selected = null; render(); } });
+$('view').addEventListener('click', e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v || v === view) return;
+  view = v; render();
+  if (!calm.matches) for (const c of (v === 'games' ? document.querySelector('main') : $('bilan')).children) c.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 160, easing: 'ease-out' });
+});
+$('cal').addEventListener('click', e => {
+  const k = e.target.closest('button')?.dataset.k; if (!k) return;
+  if (!daysOf(gamesOf(mode)).some(d => d.key === k)) allTime = true;   // journée hors de la saison affichée
+  selected = k; view = 'games'; render();
+  $('days').querySelector('.on').scrollIntoView({ block: 'nearest' });
+});
 $('days').addEventListener('click', e => { const k = e.target.closest('.day')?.dataset.k; if (k) { selected = k; render(); } });
 
 // Export : toutes les parties, tous modes. Les cellules qui commencent par = + - @ sont neutralisées (formules Excel).
