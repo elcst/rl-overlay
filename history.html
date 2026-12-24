@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Historique RL</title>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/geist/index.css">
 <style>
@@ -135,6 +136,47 @@
     .mini, .game .st { display: none; }
     .sum .in { gap: 18px; justify-content: space-between; } .facts { gap: 16px; } .fact:first-child { display: none; } .gain { font-size: 42px; }
     .game { grid-template-columns: 42px 80px 40px minmax(0, 1fr) 54px 12px; gap: 8px; }
+  }
+  @media (max-width: 600px) {
+    html { scrollbar-gutter: auto; } html, body { height: auto; min-height: 100%; } body { overflow-x: hidden; }
+    header { gap: 8px; padding: 14px 14px 10px; }
+    #now { flex: 1; min-width: 0; max-width: none; }
+    #modes, #season, #view { width: 100%; margin: 0; }
+    #view { margin: 0 14px 10px; width: auto; align-self: stretch; }
+    #modes button, #season button, #view button { flex: 1; min-height: 38px; padding: 0 6px; font-size: 13.5px; }
+    #export { display: none; }
+    #stats { margin: 0 14px 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #all { margin: 0 14px 10px; padding: 12px 12px 8px; }
+    #all .h { flex-wrap: wrap; gap: 4px 10px; } #all .h b { width: 100%; } #all .h span:last-child { margin-left: 0; }
+    #all .plot { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 6px; margin-top: 30px; }
+    #all { overflow: hidden; } #all .yr { width: 52px; overflow: hidden; } #all .step { font-size: 10px; left: 2px; max-width: 50px; overflow: hidden; text-overflow: ellipsis; }
+    #all .xl span:nth-child(even) { display: none; }
+    main { display: flex; flex-direction: column; min-height: 0; flex: none; gap: 10px; padding: 0 14px 18px; }
+    #daybox { padding: 12px 0 12px 12px; } #daybox h2 { margin-bottom: 8px; padding-right: 12px; }
+    #days { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 0 12px 4px 0; scrollbar-width: none; }
+    #days::-webkit-scrollbar { display: none; }
+    .day { flex: none; width: auto; min-width: 96px; grid-template-columns: auto; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+    .day.on, .day.on + .day { border-color: transparent; } .day.on + .day { border-color: var(--line); } .day.on { border-color: transparent; }
+    .day .g, .day .r { text-align: left; } .day .dots { display: none; }
+    #recap { display: flex; flex-direction: column; gap: 10px; }
+    .panel { padding: 14px; border-radius: 16px; }
+    .sum .in { flex-wrap: wrap; gap: 12px 18px; justify-content: flex-start; }
+    .gain { font-size: 44px; }
+    .facts { width: 100%; flex-wrap: wrap; gap: 12px 18px; } .fact:first-child { display: block; }
+    .list { padding-right: 14px !important; } .list h2 { padding-right: 0; } .games { overflow: visible; padding-right: 0; }
+    .game.head { display: none; }
+    .game { grid-template-columns: 44px minmax(0, 1fr) auto auto 12px; grid-template-areas: "t res sc dg ar" "t who who who ar"; gap: 2px 10px; padding: 10px 4px; }
+    .game .t { grid-area: t; } .game .res { grid-area: res; } .game .sc { grid-area: sc; } .game .who { grid-area: who; font-size: 12px; color: var(--mute); }
+    .game .dg { grid-area: dg; min-width: 44px; } .game:not(.head)::after { grid-area: ar; } .game .st { display: none; }
+    .game .who:empty { display: none; }
+    #bilan { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 18px; flex: none; }
+    #bilan > section { padding: 14px; border-radius: 16px; }
+    #cal { overflow-x: auto; scrollbar-width: none; } #cal::-webkit-scrollbar { display: none; } .cal { overflow: visible; width: max-content; grid-auto-columns: 15px; }
+    .legend { flex-wrap: wrap; }
+    #trends > div { grid-template-columns: minmax(0, 1fr); gap: 14px; } #trends section { font-size: 13px; }
+    #mates { height: auto; min-height: 0; overflow: visible; }
+    .mate { grid-template-columns: 22px minmax(0, 1fr) 40px 74px 46px; gap: 8px; font-size: 13px; }
+    footer { padding: 0 14px 14px; }
   }
   .tagx { font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
   .empty { color: var(--mute); font-size: 15px; padding: 40px 0; }
@@ -308,6 +350,7 @@ function placePill(nav) {
   if (b) { p.style.width = b.offsetWidth + 'px'; p.style.transform = `translateX(${b.offsetLeft}px)`; }
 }
 document.fonts.ready.then(() => ['season', 'modes', 'view'].forEach(id => placePill($(id))));   // largeurs définitives
+addEventListener('resize', () => ['season', 'modes', 'view'].forEach(id => placePill($(id))));   // boutons étirés en mobile
 function render(gameIndex = -1) {
   const modes = ['1v1', '2v2', '3v3'].filter(m => data.sessions.some(s => (s.mode || '2v2') === m && s.games?.length));
   if (!modes.includes(mode)) mode = modes.includes('2v2') ? '2v2' : modes[0] || '2v2';
