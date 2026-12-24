@@ -216,7 +216,8 @@ function gamesOf(m, from = seasonStart()) {
   const out = [];
   for (const s of data.sessions.filter(s => (s.mode || '2v2') === m)) {
     let mmr = s.startMmr;
-    const a = s.games || [], est = g => (g.r === 'W' ? s.per : -s.per);
+    // Gain de 0 (anciennes versions) : MMR lu avant sa mise à jour. Il est inconnu, et celui de la partie suivante mélange les deux.
+    const a = (s.games || []).map((g, i, x) => g.gain === 0 || x[i - 1]?.gain === 0 ? { ...g, gain: null } : g), est = g => (g.r === 'W' ? s.per : -s.per);
     // Vrai gain quand le jeu l'a donné (g.gain), sinon ±per. L'écart restant avec le total réel de la session
     // va sur la dernière estimation ou, si tout est connu, reste une correction distincte du gain réel.
     const rest = a.reduce((x, g) => x + est(g), 0) + (s.fix || 0) - a.reduce((x, g) => x + (g.gain ?? est(g)), 0);

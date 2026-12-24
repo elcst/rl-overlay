@@ -21,6 +21,10 @@ if (process.env.RL_USER_DATA) app.setPath('userData', path.resolve(process.env.R
 if (!app.requestSingleInstanceLock()) process.exit(0);
 // Une fenêtre couverte par le jeu doit quand même se dessiner (sinon l'historique reste invisible).
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// Mémoire (mesuré) : service réseau dans le processus principal (~10 Mo) et tracé des pages par le processeur (~12 Mo).
+// L'assemblage reste fait par la carte graphique : la transparence de la carte ne change pas.
+app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
+app.commandLine.appendSwitch('disable-gpu-rasterization');
 
 // ---------- état ----------
 const MODES = ['1v1', '2v2', '3v3'];
@@ -67,14 +71,18 @@ function load() {
 }
 // Écriture atomique : fichier temporaire synchronisé sur disque, puis renommage.
 // Un plantage en cours d'écriture laisse donc toujours l'ancien session.json intact.
+let saved = null;   // dernier contenu écrit : rien à réécrire s'il n'a pas changé
 function save() {
+  const json = JSON.stringify(S);
+  if (json === saved) return;
   try {
     fs.mkdirSync(path.dirname(FILE()), { recursive: true });
     const tmp = FILE() + '.tmp';
     const fd = fs.openSync(tmp, 'w');
-    try { fs.writeSync(fd, JSON.stringify(S)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try { fs.writeSync(fd, json); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     try { fs.copyFileSync(FILE(), BAK()); } catch {}
     fs.renameSync(tmp, FILE());
+    saved = json;
   } catch (e) { console.error('save', e.message); }   // l'état reste en mémoire, le prochain save réessaie
 }
 const delta = (s = sess()) => s.games.reduce((a, g) => a + (g === 'W' ? S.per : -S.per), 0) + s.fix;
@@ -91,16 +99,20 @@ let win = null, histWin = null, connected = false;
 // Problèmes qui empêchent d'enregistrer les parties : affichés sur l'overlay.
 let apiWarn = null, nameWarn = null;
 const warning = () => (!connected && apiWarn) || nameWarn;
+let sent = '';   // dernier état envoyé à la carte : pas de nouveau dessin s'il est identique
 function push() {
   if (win && !win.isDestroyed()) {
-    const s = sess();
-    win.webContents.send('state', {
+    const s = sess(), mmr = curMmr(s);
+    const state = {
       name: S.name, per: S.per, compact: S.compact, mode: S.mode, connected,
       start: s.start, games: s.games, fix: s.fix, warn: warning(), est: s.real !== s.games.length,
-      rank: S.showRank ? rankOf(S.mode, curMmr(s)) : null,
+      rank: S.showRank ? rankOf(S.mode, mmr) : null,
+      next: S.showRank ? nextRank(S.mode, mmr) : null,
       peak: S.peak?.[S.mode] ?? null,
       streak: streak(s),
-    });
+    };
+    const json = JSON.stringify(state);
+    if (json !== sent) { sent = json; win.webContents.send('state', state); }
   }
   if (histWin && !histWin.isDestroyed()) histWin.webContents.send('history-changed');
 }
@@ -111,7 +123,7 @@ function streak(s) {
   for (let i = s.games.length - 1; i >= 0 && s.games[i] === last; i--) k++;
   return k >= 2 ? `${k}${last}` : null;
 }
-const { rankOf, RANK_STARTS, TABLE: RANK_TABLE } = require('./rank');   // seuils dans ranks.json
+const { rankOf, nextRank, RANK_STARTS, TABLE: RANK_TABLE } = require('./rank');   // seuils dans ranks.json
 const curMmr = s => (s.start == null ? null : s.start + delta(s));
 // Nouveau vrai MMR : met à jour le pic du mode ; renvoie le pic battu (pour l'animation) ou null.
 function notePeak(mode, v) {
@@ -255,7 +267,7 @@ function createWindow() {
     frame: false, transparent: true, backgroundColor: '#00000000',
     resizable: false, maximizable: false, fullscreenable: false,
     skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setOpacity(S.opacity || 1);
@@ -269,12 +281,12 @@ function createWindow() {
     // Avec Launch.log, pseudo et MMR de départ arrivent tout seuls : pas de question.
     if (!launchedForHistory) { if (!S.name) ask('name'); else if (first && !fs.existsSync(launchLog())) ask('start'); }
   });
-  // certains jeux repassent devant : on réaffirme régulièrement
-  setInterval(() => { if (win && !win.isDestroyed()) win.moveTop(); }, 4000);
+  // certains jeux repassent devant : on réaffirme régulièrement (inutile tant que la carte est masquée)
+  setInterval(() => { if (shownNow && win && !win.isDestroyed()) win.moveTop(); }, 4000);
 }
 
 // ---------- messages de l'interface ----------
-ipcMain.on('ready', () => { if (win && S.side) win.webContents.send('side', S.side); push(); });
+ipcMain.on('ready', () => { if (win && S.side) win.webContents.send('side', S.side); sent = ''; push(); });
 // déplacement : on suit le curseur à l'écran (marche quelle que soit la taille choisie)
 let dragFrom = null;
 ipcMain.on('drag-start', () => {
@@ -407,7 +419,7 @@ function splitObjects(s) {
 // Suivi du match en cours : on garde les dernières stats de chaque joueur
 // (même ceux qui quittent avant la fin) pour construire le détail à la fin.
 let match = null, playMode = null;   // playMode : mode de la playlist de la partie qui se termine (fromRankedQueue)
-const newMatch = () => ({ players: new Map(), teams: {}, time: null, ot: false, arena: '', perTeam: 0, guid: null });
+const newMatch = () => ({ players: new Map(), teams: {}, time: null, ot: false, arena: '', perTeam: 0, guid: null, absent: null });
 const num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
 
 function trackState(d) {
@@ -495,15 +507,21 @@ function pollLog() {
     let m;
     if ((m = l.match(/Pre-divide PartyLeaderMMR: ([\d.]+)/))) log.mu = +m[1];
     else if ((m = l.match(/HandleLocalPlayerLoginStatusChanged PlayerName=(.+?) PlayerID=(\S+) .*LoginStatus=LS_LoggedIn IsPrimary=True/))) {
-      log.me = log.leader = m[2]; onLogin(m[1]); onGameStart();
+      log.me = log.leader = m[2]; onLogin(m[1]); newSessionAfterBreak();
     }
     else if ((m = l.match(/HandleLobbyMemberStatusUpdate .*MemberIndex=0 MemberID=(\S+)/))) log.leader = m[1];
     else if (l.includes('Party Time out occurred')) log.leader = log.me;
+    // Recherche annulée (une partie trouvée passe, elle, par « Searching -> Joining ») : plus rien en attente.
+    else if (/OnlineGameMatchmaking_X_\d+ (Searching|PingRegions) -> None/.test(l)) { queue = null; if (!match?.full) log.join = null; }
+    else if ((m = l.match(/Init: Base directory: (.+?)[\\/]+Binaries[\\/]/))) { gameBase = fromLog(m[1]); statsIni = null; }
     // Dernière carte chargée : une rediffusion (GameInfo_Replay_TA) rejoue un match, elle ne doit pas être comptée.
     // Retour au menu ou au jeu libre (hors transition vers un serveur) : la partie rejointe est finie.
     else if (l.includes('LoadMap: ')) {
       log.replay = l.includes('GameInfo_Replay_TA');
-      if (/MENU_|GameTags=Freeplay/.test(l) && !l.includes('JoinGameTransition')) log.join = null;
+      if (/MENU_|GameTags=Freeplay/.test(l) && !l.includes('JoinGameTransition')) {
+        // Menu lu avant le MatchDestroyed d'une partie quittée : il a encore besoin de la playlist, il l'effacera.
+        if (match?.full && !matchDone) log.left = log.join; else log.join = null;
+      }
     }
     // Serveur rejoint, avec sa playlist : écrit pour chaque membre du groupe, alors que StartMatchmaking
     // n'apparaît que chez celui qui lance la recherche.
@@ -526,20 +544,26 @@ function pollLog() {
   }
 }
 // Pseudo du compte connecté, écrit par le jeu à chaque connexion : il remplace le pseudo saisi.
-// Lancement du jeu (ligne de connexion du log) : après plus d'une heure sans partie, nouvelle session
-// dans chaque mode, partie du MMR affiché (recalé sur le vrai à la prochaine recherche).
+// Lancement du jeu (ligne de connexion du log) ou recherche classée : après plus d'une heure sans partie, nouvelle
+// session dans chaque mode, partie du MMR affiché (recalé sur le vrai à la prochaine recherche). at : heure de la recherche.
 const BREAK = 3600e3;
-function onGameStart() {
+function newSessionAfterBreak(at) {
   for (const m of MODES) {
     const s = S.cur[m];
     if (!s?.games.length) continue;
     const last = Math.max(...s.details.map(g => g.t || 0));
-    if (Date.now() - last > BREAK) newSession(curMmr(s), m, false);
+    if ((at ?? Date.now()) - last <= BREAK) continue;
+    newSession(curMmr(s), m, s.real === s.games.length);
+    if (at) { S.cur[m].startedAt = at + MODES.indexOf(m); save(); }   // + 0 à 2 ms : l'heure de début identifie la session
   }
 }
+// Le log est lu en latin1, mais un pseudo ou un chemin peut être en UTF-8.
+function fromLog(raw) {
+  const utf8 = Buffer.from(raw, 'latin1').toString('utf8');
+  return utf8.includes('�') ? raw : utf8;
+}
 function onLogin(raw) {
-  const utf8 = Buffer.from(raw, 'latin1').toString('utf8');   // le log est lu en latin1, le pseudo peut être en UTF-8
-  const name = (utf8.includes('�') ? raw : utf8).trim();
+  const name = fromLog(raw).trim();
   if (!name || name === S.name) return;
   // même pseudo, mais le log en a abîmé un caractère : on garde celui, exact, déjà repris d'une partie
   if (nameLoose(name) === nameLoose(S.name) && name.length <= S.name.length && /[^ -~]/.test(S.name)) return;
@@ -554,14 +578,15 @@ function onQueue(q) {
   const lastGame = Math.max(0, ...Object.values(S.cur).flatMap(s => s.details.map(g => g.t || 0)));
   if (!(q.t + 1000 > lastGame)) { queue = null; save(); push(); return; }   // l'heure du log est à la seconde près
   queue = q;
-  if (!q.mode) return;
+  if (!q.mode) { if (q.ranked) newSessionAfterBreak(q.t); return; }
   S.mode = q.mode;
   const s = sess(q.mode);
   const pop = {};
-  if (q.mmr != null) {
-    // Exactement une partie depuis la dernière recherche : on connaît son vrai gain.
-    const prev = lastReal[q.mode];
-    if (prev && s.games.length === prev.n + 1) pop.gain = q.mmr - prev.mmr;
+  const prev = lastReal[q.mode], one = !!prev && s.games.length === prev.n + 1;   // exactement une partie depuis la dernière lecture
+  // MMR identique après une partie : le serveur ne l'a pas encore mis à jour, on garde l'estimation.
+  const fresh = q.mmr != null && !(one && q.mmr === prev.mmr);
+  if (fresh) {
+    if (one) pop.gain = q.mmr - prev.mmr;
     // Enregistré sur la partie (champ optionnel) : l'historique affiche le vrai gain au lieu de ±per.
     if (pop.gain != null && s.details.length) s.details.at(-1).gain = pop.gain;
     lastReal[q.mode] = { mmr: q.mmr, n: s.games.length };
@@ -575,6 +600,9 @@ function onQueue(q) {
     // notePeak a déjà enregistré ce MMR : le pic battu, c'est l'ancien s'il était plus bas.
     if (q.peakBeaten != null) pop.peak = { mmr: q.mmr, old: q.peakBeaten, rank: after };
   }
+  // Après le vrai MMR : la dernière partie d'avant la pause garde son vrai gain, la nouvelle session part du bon MMR.
+  newSessionAfterBreak(q.t);
+  if (fresh) lastReal[q.mode] ??= { mmr: q.mmr, n: 0 };
   save(); push();
   if ((pop.gain != null || pop.rank || pop.peak) && win && !win.isDestroyed()) win.webContents.send('pop', pop);
 }
@@ -644,7 +672,9 @@ function handle(raw) {
       if (me && me.TeamNum != null && myTeam !== me.TeamNum) trace(`api : mon équipe ${me.TeamNum}`);
       if (me && me.TeamNum != null) myTeam = me.TeamNum;
       if (me && String(me.Name) !== S.name) { S.name = String(me.Name); save(); push(); }   // pseudo exact du jeu
-      const w = me ? null : `Pseudo absent du match`;
+      // Absent quelques secondes au chargement ou en quittant : normal. Une rediffusion peut se passer de toi.
+      match.absent = me ? null : match.absent ?? Date.now();
+      const w = match.absent != null && !log.replay && Date.now() - match.absent >= 5000 ? `Pseudo absent du match` : null;
       if (w !== nameWarn) { nameWarn = w; if (w) trace(`api : pseudo introuvable parmi ${(d.Players || []).length} joueurs`); push(); }
     }
   } else if (ev === 'MatchEnded' && (matchDone || myTeam == null || d.WinnerTeamNum == null)) {
@@ -652,6 +682,9 @@ function handle(raw) {
   } else if (ev === 'MatchEnded') {
     const guid = d.MatchGuid || null;
     const r = d.WinnerTeamNum === myTeam ? 'W' : 'L';
+    // But en or : le jeu annonce la fin sans renvoyer le score, on ajoute le dernier but.
+    const sc = match?.teams;
+    if (match?.ot && sc[0] != null && sc[0] === sc[1]) sc[d.WinnerTeamNum]++;
     if (guid && guid === S.lastGuid) {
       // revenu dans une partie comptée « quittée » (déconnexion puis rejoin) : on remplace par le vrai résultat
       if (replaceLeft(guid, r)) matchDone = true;
@@ -665,12 +698,17 @@ function handle(raw) {
     trace(`partie enregistrée : ${r}`);
   } else if (ev === 'MatchDestroyed') {
     // Sortie avant la fin (pas de MatchEnded) avec deux équipes en jeu : en ranked, c'est une défaite.
-    if (match && match.full && !matchDone && myTeam != null && fromRankedQueue()) {
+    // Déjà enregistrée (quittée, rejointe, quittée à nouveau) : une seule défaite.
+    const again = !!match?.guid && match.guid === S.lastGuid;
+    if (match && match.full && !matchDone && myTeam != null && !again && fromRankedQueue()) {
       matchDone = true; S.lastGuid = match.guid;
       addGame('L', { ...buildDetail('L'), ff: false, left: true });
       trace('partie quittée avant la fin : enregistrée L');
     }
     match = null;
+    if (log.left && log.left === log.join) log.join = null;   // retour au menu déjà lu
+    log.left = null;
+    if (nameWarn) { nameWarn = null; push(); }
   }
 }
 function replaceLeft(guid, r) {
@@ -693,7 +731,7 @@ function openHistory() {
     icon: ICON,
     width: 1220, height: 760, minWidth: 820, minHeight: 500,
     title: 'Historique RL', backgroundColor: '#0e0e11', autoHideMenuBar: true, show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload-history.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload-history.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   histWin.removeMenu();
   histWin.loadFile(path.join(__dirname, 'history.html'));
@@ -705,6 +743,7 @@ function openHistory() {
     histWin = null;
     // ouvert sans le jeu : on ferme tout en fermant l'historique
     if (launchedForHistory && !connected) app.quit();
+    else if (gameSeen && !connected) quitIfGameClosed();   // jeu fermé pendant que l'historique était ouvert
   });
 }
 ipcMain.handle('get-history', () => historyData());
@@ -724,10 +763,10 @@ ipcMain.handle('delete-session',(_e, startedAt) => {
 });
 
 // Les mises à jour du jeu remettent parfois la Stats API à 0 : on le signale au lieu d'attendre en silence.
-// Dossier du jeu : Epic (manifeste du launcher ou dossier par défaut) ou Steam (bibliothèques de libraryfolders.vdf).
+// Dossier du jeu : celui écrit par le jeu dans Launch.log, sinon Epic (manifeste du launcher ou dossier par défaut) ou Steam (bibliothèques de libraryfolders.vdf).
 // Le journal Launch.log, lui, est dans Documents quelle que soit la plateforme.
 function gameDirs() {
-  const dirs = [];
+  const dirs = gameBase ? [gameBase] : [];   // le plus sûr : le dossier d'où le jeu a été lancé
   try {   // Epic : un manifeste .item par jeu installé ; Rocket League = AppName « Sugar »
     const man = 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests';
     for (const f of fs.readdirSync(man).filter(f => f.endsWith('.item'))) {
@@ -745,7 +784,9 @@ function gameDirs() {
   for (const l of libs) dirs.push(path.join(l, 'steamapps', 'common', 'rocketleague'));
   return dirs;
 }
-const STATS_INI = process.env.RL_STATS_INI
+let gameBase = null;   // « Init: Base directory » de Launch.log
+let statsIni = null;   // recalculé quand Launch.log donne le dossier du jeu
+const findStatsIni = () => process.env.RL_STATS_INI
   || gameDirs().map(d => path.join(d, 'TAGame', 'Config', 'DefaultStatsAPI.ini')).find(f => fs.existsSync(f))
   || 'C:\\Program Files\\Epic Games\\rocketleague\\TAGame\\Config\\DefaultStatsAPI.ini';
 // Désactivée (souvent par une mise à jour du jeu) : on la réactive dans le fichier. Le jeu ne relit ce fichier
@@ -753,23 +794,27 @@ const STATS_INI = process.env.RL_STATS_INI
 let statsFixed = false;
 function statsApiProblem() {
   let t;
-  try { t = fs.readFileSync(STATS_INI, 'utf8'); } catch { return null; }   // autre installation : on ne sait pas
+  statsIni ||= findStatsIni();
+  try { t = fs.readFileSync(statsIni, 'utf8'); } catch { return null; }   // autre installation : on ne sait pas
   const on = s => ['PacketSendRate', 'Port'].every(k => Number(s.match(new RegExp(`^[ \\t]*${k}[ \\t]*=[ \\t]*(\\d+)`, 'm'))?.[1]) > 0);
   if (on(t)) return statsFixed ? 'Stats API réactivée : relance le jeu' : null;
   // [ \t] et non \s : \s mangerait le \r\n de fin de ligne
   const fixed = t.replace(/^([ \t]*PacketSendRate[ \t]*=[ \t]*)0+(?=[ \t]*\r?$)/m, '$130').replace(/^([ \t]*Port[ \t]*=[ \t]*)0+(?=[ \t]*\r?$)/m, `$1${PORT}`);
   if (!on(fixed)) return 'Stats API désactivée';   // forme inattendue : à corriger à la main
-  try { fs.writeFileSync(STATS_INI, fixed); } catch { return 'Stats API désactivée'; }   // fichier protégé : à la main
+  try { fs.writeFileSync(statsIni, fixed); } catch { return 'Stats API désactivée'; }   // fichier protégé : à la main
   statsFixed = true;
   return 'Stats API réactivée : relance le jeu';
 }
 // Le jeu était connecté puis la Stats API se coupe : si RocketLeague.exe n'existe plus, on ferme l'overlay.
+// Jeu planté ou fermé en pleine partie : elle compte comme quittée (corrigée par replaceLeft si tu la rejoins ensuite).
+let gameSeen = false;
 function quitIfGameClosed() {
-  if (launchedForHistory || (histWin && !histWin.isDestroyed())) return;   // historique ouvert : on le laisse
   setTimeout(() => {
     if (connected) return;
     execFile('tasklist', ['/FI', 'IMAGENAME eq RocketLeague.exe', '/NH'], { windowsHide: true }, (err, out) => {
-      if (!err && !/RocketLeague\.exe/i.test(out) && !connected) app.quit();
+      if (err || /RocketLeague\.exe/i.test(out) || connected) return;
+      if (match) handle('{"Event":"MatchDestroyed"}');
+      if (!launchedForHistory && !(histWin && !histWin.isDestroyed())) app.quit();   // historique ouvert : on le laisse
     });
   }, 5000);
 }
@@ -777,9 +822,10 @@ function connect() {
   const sock = net.createConnection({ host: '127.0.0.1', port: PORT });
   const dec = new StringDecoder('utf8');
   let buf = '';
-  sock.on('connect', () => { connected = true; push(); });
+  sock.on('connect', () => { connected = gameSeen = true; push(); });
   sock.on('error', () => {
-    const w = statsApiProblem();
+    // Partie classée rejointe sans Stats API : elle ne sera pas enregistrée, on le dit.
+    const w = statsApiProblem() || (log.join?.ranked ? 'Stats API injoignable' : null);
     if (w !== apiWarn) { apiWarn = w; push(); }
   });
   sock.on('data', chunk => {
@@ -795,7 +841,7 @@ function connect() {
 }
 
 // Lancé avec --history (raccourci « Historique RL ») : on ouvre directement l'historique.
-const launchedForHistory = process.argv.includes('--history');
+let launchedForHistory = process.argv.includes('--history');
 
 // Fichiers fournis par l'utilisateur (logos de rang, texture, son), jamais inclus dans l'appli :
 // rl://assets/<chemin> cherche d'abord dans le dossier des données (%APPDATA%/rl-overlay), puis à côté de l'appli.
@@ -840,7 +886,10 @@ app.whenReady().then(() => {
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('second-instance', (_e, argv) => {
   if (argv.includes('--history')) openHistory();
-  else if (hidden) setHidden(false);
+  else {
+    launchedForHistory = false;   // le jeu vient d'être lancé : fermer l'historique ne doit plus fermer l'overlay
+    if (hidden) setHidden(false);
+  }
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { if (histWin && !histWin.isDestroyed()) histWin.destroy(); });

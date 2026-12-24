@@ -19,14 +19,15 @@ The app's interface is in French for now.
 - **In-game card**, small and always on top: rank icon, current MMR, session gain, wins/losses, mode (1v1, 2v2…).
 - **Real MMR** read from the game's log each time you queue; between queues, an estimate shown with "≈".
 - **Rank computed from MMR** for each playlist (thresholds in `ranks.json`).
+- **Next major rank and current streak** on the card: “GC dans ≈ 66 MMR · 3 V” (66 MMR to GC, 3 wins in a row; streak shown from 2).
 - Animations when you rank up/down or beat your MMR peak.
 - **"Match found"**: a banner and a sound when a match starts while you're on another window.
 - **History**: daily recap, details of every game, MMR curve over your whole history (hover for details), CSV export.
-- Automatic: player name detected; casual, private matches, free play and replays ignored; a game you leave counts as a loss; new session after a one-hour break; closes with the game.
+- Automatic: player name detected; casual, private matches, free play and replays ignored; a game you leave (or a game crash mid-match) counts as a loss; new session after a one-hour break, even without restarting the game; closes with the game.
 
 **Nothing is injected into the game** and nothing goes through a server or an account: the overlay listens to the game's official Stats API (locally) and reads the log file the game writes to disk. All data stays on your PC.
 
-**Light on resources.** Measured during a ranked match (16-thread CPU): about 0.04% CPU, 0% GPU and around 190 MB of its own memory. Task Manager shows closer to 600 MB because that figure also counts memory shared with Windows (Electron, which is Chromium-based).
+**Light on resources.** Measured with a fake server sending 30 updates per second (16-thread CPU): about 0.02% CPU and around 135 MB of its own memory. Task Manager may show more because some of its columns also count memory shared with Windows (Electron, which is Chromium-based).
 
 ## Installation
 
@@ -50,6 +51,7 @@ The "Match found" sound is [New Notification 07](https://pixabay.com/sound-effec
 - **Right-click** the card: new session, fix MMR or peak, mode, history, size…
 - **Drag** to move it, **mouse wheel** for opacity, **double-click** for compact mode.
 - The overlay only shows when the game is in front (play in **borderless windowed** or windowed mode).
+- “Stats API injoignable” (unreachable): a ranked match started but the overlay gets nothing from the game, so it won't be recorded. Check the Stats API (installation step 1), then restart the game.
 - A game missing from the history? `%APPDATA%\rl-overlay\events.log` lists the game events received and why each game was counted or skipped.
 
 ## Rank thresholds per season
@@ -70,14 +72,14 @@ A fake server replays games (wins, losses, free play, replay, party…):
 node test/fake-stats-api.js [name] [mode] [results] [port]
 ```
 
-Options are described at the top of `test/fake-stats-api.js`.
+Options are described at the top of `test/fake-stats-api.js`. Automated tests: `npm test`.
 
 ## Limitations
 
-- The exact MMR change of a game is only known at your next queue (the game only writes it then).
+- The exact MMR change of a game is only known at your next queue (the game only writes it then). If it hasn't changed yet right after a game, the "≈" estimate is kept.
 - Rank thresholds are provided for 1v1 and 2v2 only.
 - Launching through Steam has not been tested.
-- The installer is about 130 MB (Electron) and is not signed.
+- The installer is about 115 MB (Electron) and is not signed.
 
 ## License
 

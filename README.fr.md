@@ -19,14 +19,15 @@ Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendan
 - **Carte en jeu**, discrète et toujours au premier plan : logo du rang, MMR actuel, gain de la session, victoires/défaites, mode (1v1, 2v2…).
 - **Vrai MMR** lu dans le journal du jeu à chaque recherche de partie ; entre deux recherches, estimation affichée avec « ≈ ».
 - **Rang calculé depuis le MMR** pour chaque playlist (seuils dans `ranks.json`).
+- **Prochain grand rang et série en cours** sur la carte : « GC dans ≈ 66 MMR · 3 V » (la série à partir de 2).
 - Animations quand tu montes/descends de rang ou bats ton record de MMR.
 - **« Partie trouvée »** : bandeau et son si une partie se lance pendant que tu es sur une autre fenêtre.
 - **Historique** : récap par jour, détail de chaque partie, courbe de MMR sur tout l'historique (survolable), export CSV.
-- Automatique : pseudo reconnu, casual / privées / jeu libre / rediffusions ignorés, partie quittée comptée en défaite, nouvelle session après une heure de pause, fermeture avec le jeu.
+- Automatique : pseudo reconnu, casual / privées / jeu libre / rediffusions ignorés, partie quittée (ou jeu planté en pleine partie) comptée en défaite, nouvelle session après une heure de pause même sans relancer le jeu, fermeture avec le jeu.
 
 **Rien n'est injecté dans le jeu** et rien ne passe par un serveur ou un compte : l'overlay écoute la Stats API officielle du jeu (en local) et lit le fichier journal qu'il écrit sur le disque. Toutes les données restent sur le PC.
 
-**Léger.** Mesuré pendant une partie classée (processeur 16 threads) : environ 0,04 % de processeur, 0 % de carte graphique et environ 190 Mo de mémoire propre. Le Gestionnaire des tâches affiche plutôt autour de 600 Mo, car ce chiffre compte aussi la mémoire partagée avec Windows (Electron, basé sur Chromium).
+**Léger.** Mesuré avec un faux serveur qui envoie 30 états par seconde (processeur 16 threads) : environ 0,02 % de processeur et environ 135 Mo de mémoire propre. Le Gestionnaire des tâches peut afficher plus, car certaines de ses colonnes comptent aussi la mémoire partagée avec Windows (Electron, basé sur Chromium).
 
 ## Installation
 
@@ -50,6 +51,7 @@ Le son du bandeau « Partie trouvée » est [New Notification 07](https://pixaba
 - **Clic droit** sur la carte : nouvelle session, corriger le MMR ou le pic, mode, historique, taille…
 - **Glisser** pour la déplacer, **molette** pour l'opacité, **double-clic** pour le mode réduit.
 - L'overlay ne s'affiche que quand le jeu est au premier plan (jeu en **plein écran fenêtré** ou fenêtré).
+- « Stats API injoignable » : une partie classée est lancée mais l'overlay ne reçoit rien du jeu, elle ne sera pas enregistrée. Vérifie la Stats API (étape 1 de l'installation), puis relance le jeu.
 - Une partie manque dans l'historique ? `%APPDATA%\rl-overlay\events.log` liste les événements reçus et pourquoi chaque partie a été comptée ou non.
 
 ## Seuils de rang par saison
@@ -70,14 +72,14 @@ Un faux serveur rejoue des parties (victoires, défaites, jeu libre, rediffusion
 node test/fake-stats-api.js [pseudo] [mode] [résultats] [port]
 ```
 
-Les options sont détaillées en tête de `test/fake-stats-api.js`.
+Les options sont détaillées en tête de `test/fake-stats-api.js`. Tests automatiques : `npm test`.
 
 ## Limites
 
-- Le MMR exact d'une partie n'est connu qu'à la recherche suivante (le jeu ne l'écrit qu'à ce moment-là).
+- Le MMR exact d'une partie n'est connu qu'à la recherche suivante (le jeu ne l'écrit qu'à ce moment-là). S'il n'a pas encore bougé juste après une partie, l'estimation « ≈ » est gardée.
 - Seuils de rang fournis pour le 1v1 et le 2v2 uniquement.
 - Le lancement via Steam n'a pas été testé.
-- L'installeur pèse environ 130 Mo (Electron) et n'est pas signé.
+- L'installeur pèse environ 115 Mo (Electron) et n'est pas signé.
 
 ## Licence
 

@@ -1,12 +1,13 @@
 {
   "name": "rl-overlay",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "Overlay de session Rocket League (Stats API officielle)",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "postinstall": "install-electron",
+    "test": "node --test test/rank-check.js test/overlay.test.js",
     "dist": "electron-builder --win nsis"
   },
   "dependencies": {
@@ -43,6 +44,9 @@
       "build/icon.png",
       "ranks/*",
       "found.mp3",
+      "!node_modules/@fontsource-variable/{inter,geist-mono}/**",
+      "!node_modules/koffi/{src,vendor,doc}/**",
+      "!node_modules/koffi/build/koffi/!(win32_x64)/**",
       "!test/**",
       "!tools/**",
       "!dist/**",
@@ -50,6 +54,10 @@
       "!*.bat",
       "!*.ps1",
       "!*.md"
+    ],
+    "electronLanguages": [
+      "fr",
+      "en-US"
     ],
     "win": {
       "target": "nsis",

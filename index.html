@@ -33,6 +33,10 @@
   #amt { font-weight: 500; color: var(--fg); margin-right: 8px; }
   #wl { display: flex; gap: 3px; }
   #mode { margin-left: 8px; }
+  /* prochain grand rang et série en cours : ligne absente s'il n'y a rien à dire */
+  #next { font-size: 10px; color: var(--mute); margin-top: 3px; line-height: 12px; letter-spacing: -.01em; white-space: nowrap; }
+  #next:empty { display: none; }
+  #next b { font-weight: 500; } #next .up { color: var(--up); } #next .down { color: var(--down); }
   #dot { width: 4px; height: 4px; border-radius: 50%; background: #ef4444; margin-left: 4px; }
   #dot.on { background: var(--up); }
   #dot.warn { background: #f59e0b; }
@@ -91,7 +95,7 @@
 
   /* mode réduit : juste le gain de session */
   body.compact #card { min-height: 0; padding: 9px 16px; border-radius: 999px; }
-  body.compact #rank, body.compact #mmrw, body.compact #wl, body.compact #mode { display: none !important; }
+  body.compact #rank, body.compact #mmrw, body.compact #wl, body.compact #mode, body.compact #next { display: none !important; }
   body.compact #rankpop img { display: none; }
   body.compact .s { margin: 0; } body.compact #amt { font-size: 22px; font-weight: 600; letter-spacing: -.04em; margin: 0; }
   body.compact #amt.up { color: var(--up); } body.compact #amt.down { color: var(--down); }
@@ -128,6 +132,7 @@
   </div>
   <div class="txt"><span id="mmrw"><span id="mmr"></span><span id="gain"></span></span>
     <div class="s"><span id="amt">+0</span><span id="wl"><span id="w">0W</span><span id="l">0L</span></span><span id="mode"></span><span id="dot" title="Connexion au jeu"></span></div>
+    <div id="next"></div>
   </div>
   <div id="sub">Clic droit pour démarrer</div>
   <div id="ring"></div>
@@ -206,6 +211,9 @@ function render(s) {
   $('mmr').innerHTML = mmr == null ? '?' : `${s.est ? '<span class="est">≈</span>' : ''}${mmr}`;
   $('mmr').title = s.est ? 'Estimation : confirmée à ta prochaine recherche de partie' : s.peak != null ? `Pic ${s.mode} : ${s.peak} MMR` : '';
   $('w').textContent = `${w}W`; $('l').textContent = `${l}L`;
+  // « GC dans ≈ 66 MMR · 3 V » : seuils observés, donc toujours approchés.
+  const run = s.streak ? `<b class="${s.streak.endsWith('W') ? 'up' : 'down'}">${s.streak.replace('W', ' V').replace('L', ' D')}</b>` : '';
+  $('next').innerHTML = [s.next ? `${s.next.name} dans ≈ ${s.next.gap} MMR` : '', run].filter(Boolean).join(' · ');
   // Pas de données : un message remplace les chiffres.
   const msg = s.warn ? `⚠ ${s.warn}` : mmr == null && !s.games.length ? 'Clic droit pour démarrer' : '';
   $('sub').textContent = msg;
@@ -213,7 +221,7 @@ function render(s) {
   $('mode').textContent = s.mode || '';
   $('dot').classList.toggle('on', !!s.connected);
   $('dot').classList.toggle('warn', !!s.warn);
-  $('dot').title = s.warn ? (s.warn === 'Stats API désactivée' ? 'Remets PacketSendRate=30 et Port=49123 dans DefaultStatsAPI.ini, puis relance le jeu'
+  $('dot').title = s.warn ? (s.warn.startsWith('Stats API') ? 'Vérifie PacketSendRate=30 et Port=49123 dans DefaultStatsAPI.ini, puis relance le jeu'
     : `« ${s.name} » introuvable parmi les joueurs : vérifie ton pseudo (clic droit)`) : 'Connexion au jeu';
   $('card').classList.toggle('warn', !!s.warn);
   $('card').classList.toggle('peak', !s.warn && !s.est && mmr != null && s.peak != null && mmr >= s.peak);   // doré seulement sur un vrai MMR
@@ -224,7 +232,7 @@ const LABELS = {
   name: () => 'Ton pseudo en jeu',
   start: m => `Ton MMR ${m} actuel (nouvelle session)`,
   fix: m => `Ton vrai MMR ${m} actuel`,
-  peak: m => `Ton pic de MMR ${m} cette saison`,
+  peak: m => `Ton pic de MMR ${m}, toutes saisons`,
 };
 rl.onAsk((kind, mode) => {
   asking = kind;
