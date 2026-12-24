@@ -27,7 +27,11 @@ If Not fso.FileExists(epic) Then
   If steam Then JEU = "steam://rungameid/252950"
 End If
 
-If fso.FileExists(electron) And fso.FileExists(koffi) Then
+' Version installee (installeur) en priorite, sinon celle du dossier
+installe = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Programs\RL Overlay\RL Overlay.exe"
+If fso.FileExists(installe) Then
+  sh.Run """" & installe & """", 0, False
+ElseIf fso.FileExists(electron) And fso.FileExists(koffi) Then
   sh.CurrentDirectory = dossier
   sh.Run """" & electron & """ .", 0, False
 Else

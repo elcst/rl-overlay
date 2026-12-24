@@ -38,7 +38,7 @@ Prérequis : Windows 10/11 et Rocket League (Epic Games ou Steam).
 
 ### Depuis les sources
 
-Avec [Node.js](https://nodejs.org) (LTS) : lance `Lancer.bat` (installe les dépendances et démarre l'overlay), puis `Creer le raccourci.bat` pour les raccourcis **Rocket League + Overlay** (overlay puis jeu) et **Historique RL**. Pour fabriquer l'installeur : `npm run dist` (résultat dans `dist/`).
+Avec [Node.js](https://nodejs.org) (LTS) : lance `Lancer.bat` (installe les dépendances et démarre l'overlay), puis `Creer le raccourci.bat` pour les raccourcis **Rocket League + Overlay** (overlay puis jeu) et **Historique RL**. **Rocket League + Overlay** (`Jouer.vbs`) lance l'overlay installé (`%LOCALAPPDATA%\Programs\RL Overlay`) s'il existe, sinon celui de ce dossier. Pour fabriquer l'installeur : `npm run dist` (résultat dans `dist/`).
 
 ### Son
 

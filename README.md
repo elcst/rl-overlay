@@ -38,7 +38,7 @@ Requirements: Windows 10/11 and Rocket League (Epic Games or Steam).
 
 ### From source
 
-With [Node.js](https://nodejs.org) (LTS): run `Lancer.bat` (installs dependencies and starts the overlay), then `Creer le raccourci.bat` for the **Rocket League + Overlay** (overlay then game) and **Historique RL** shortcuts. To build the installer: `npm run dist` (output in `dist/`).
+With [Node.js](https://nodejs.org) (LTS): run `Lancer.bat` (installs dependencies and starts the overlay), then `Creer le raccourci.bat` for the **Rocket League + Overlay** (overlay then game) and **Historique RL** shortcuts. **Rocket League + Overlay** (`Jouer.vbs`) starts the installed overlay (`%LOCALAPPDATA%\Programs\RL Overlay`) when there is one, otherwise the one in this folder. To build the installer: `npm run dist` (output in `dist/`).
 
 ### Sound
 

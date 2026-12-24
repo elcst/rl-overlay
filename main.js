@@ -1,6 +1,7 @@
 // RL Overlay : PnL de session Rocket League via la Stats API officielle du jeu.
 const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, dialog, shell, protocol, net: enet, Tray, nativeImage } = require('electron');
 const { pathToFileURL } = require('url');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
@@ -735,6 +736,7 @@ function gameDirs() {
     }
   } catch {}
   dirs.push('C:\\Program Files\\Epic Games\\rocketleague');
+  dirs.push(path.join(os.homedir(), 'Epic Games', 'rocketleague'));   // installation Epic dans le profil
   const steam = 'C:\\Program Files (x86)\\Steam', libs = [steam];
   try {
     const vdf = fs.readFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), 'utf8');
