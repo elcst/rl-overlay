@@ -180,10 +180,29 @@
   }
   .tagx { font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
   .empty { color: var(--mute); font-size: 15px; padding: 40px 0; }
+
+  /* premier chargement : formes qui scintillent à la place des tuiles, de la courbe et des listes */
+  #skel { display: none; flex: 1 0 auto; flex-direction: column; gap: 12px; padding: 0 min(28px, 3.6vw) 24px; }
+  body.loading #skel { display: flex; }
+  body.loading :is(#stats, #all, #view, main, #bilan, #empty) { display: none !important; }
+  #skel i { display: block; border-radius: 14px; background: linear-gradient(90deg, var(--tile) 30%, #1e1e1e 50%, var(--tile) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+  #skel .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; } #skel .tiles i { height: 64px; }
+  #skel .curve { height: 214px; border-radius: 16px; }
+  #skel .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; } #skel .cols i { height: 260px; border-radius: 20px; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { #skel i { animation: none; } }
+
+  /* aucune partie pour ce mode / cette période */
+  #empty { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; margin: 0 min(28px, 3.6vw) 24px; padding: 48px 20px; border-radius: 20px; background: var(--tile); min-height: 320px; }
+  #empty svg { width: 96px; height: 56px; margin-bottom: 14px; color: var(--mute); }
+  #empty b { font-size: 16px; font-weight: 500; } #empty p { margin: 0; font-size: 13px; color: var(--mute); max-width: 340px; line-height: 1.5; }
+  #empty button { margin-top: 14px; padding: 8px 14px; border-radius: 10px; background: #262626; font-size: 13px; } #empty button:hover { background: #303030; }
 </style>
 </head>
-<body>
+<body class="loading">
 <header><img id="rk" alt="" hidden><div id="now"></div><nav id="season" hidden></nav><nav id="modes"></nav><button id="export">Exporter CSV</button></header>
+<div id="skel" aria-hidden="true"><div class="tiles"><i></i><i></i><i></i><i></i><i></i></div><i class="curve"></i><div class="cols"><i></i><i></i></div></div>
+<section id="empty" hidden></section>
 <section id="stats" hidden></section>
 <section id="all"></section>
 <nav id="view"></nav>
@@ -373,6 +392,7 @@ function render(gameIndex = -1) {
   document.documentElement.style.setProperty('--rank', RANK_COLORS[f]);
 
   const games = gamesOf(mode), days = daysOf(games);
+  renderEmpty(games);
   if (!days.some(d => d.key === selected)) selected = days[0]?.key ?? null;
   $('days').innerHTML = days.map(d => `<button class="day${d.key === selected ? ' on' : ''}" data-k="${d.key}">
     <span class="d">${esc(dayName(d.key)[0])}</span><span class="g ${tone(d.gain)}">${signed(d.gain)}</span>
@@ -578,7 +598,31 @@ function buildCsv() {
 }
 $('export').addEventListener('click', () => hist.exportCsv(buildCsv()));
 
-async function load() { data = await hist.get(); render(); }
+// Écran vide : aucune partie dans ce mode sur la période affichée (nouvelle saison, installation neuve).
+function renderEmpty(games) {
+  const none = !games.length;
+  $('empty').hidden = !none;
+  if (!none) { if ($('view').hidden) { $('view').hidden = false; placePill($('view')); } return; }
+  $('view').hidden = document.querySelector('main').hidden = $('bilan').hidden = true;
+  const any = data.sessions.some(s => s.games?.length), before = gamesOf(mode, -Infinity).length > 0;
+  const season = !allTime && data.season;
+  $('empty').innerHTML = `<svg viewBox="0 0 96 56" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 52h88" opacity=".35"/><path d="M8 44 26 34l14 6 18-18 14 8 18-16" stroke-dasharray="3 5" opacity=".7"/>
+      <circle cx="90" cy="14" r="3.5" fill="currentColor" stroke="none" opacity=".9"/></svg>
+    <b>${any ? `Pas encore de partie en ${esc(mode)}${season ? ' cette saison' : ''}` : 'Pas encore de partie'}</b>
+    <p>${any ? 'Lance une partie classée dans ce mode : elle s’affichera ici dès la fin du match.' : 'Lance une partie classée avec l’overlay ouvert : chaque match terminé s’enregistre ici automatiquement.'}</p>
+    ${season && before ? '<button id="toall">Voir tout l’historique</button>' : ''}`;
+  $('toall')?.addEventListener('click', () => { allTime = true; try { localStorage.setItem('allTime', '1'); } catch {} selected = null; render(); });
+}
+async function load() {
+  data = await hist.get(); render();
+  // Fin du premier chargement : le squelette laisse place au contenu en fondu (pas aux rafraîchissements suivants).
+  if (document.body.classList.contains('loading')) {
+    document.body.classList.remove('loading'); placePillsNow();
+    if (!calm.matches) for (const el of document.querySelectorAll('#stats, #all, #view, main, #bilan, #empty')) if (!el.hidden) el.animate({ opacity: [0, 1] }, { duration: 220, easing: 'ease-out' });
+  }
+}
+function placePillsNow() { ['season', 'modes', 'view'].forEach(id => placePill($(id))); }
 hist.onChange(load);
 load();
 </script>

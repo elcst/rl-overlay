@@ -144,6 +144,7 @@ function addGame(r, detail) {
   S.mode = m;
   save(); push();
   if (win && !win.isDestroyed()) win.webContents.send('pop', { result: r });   // trait de lumière autour de la carte
+  island('result', { result: r, text: `${r === 'W' ? '+' : '−'}${S.per}` });   // gain estimé, comme la carte
   // Rang franchi par l'estimation : logo et popup changent tout de suite (le vrai MMR corrigera si besoin).
   popRank(before, rankOf(m, curMmr(s)));
 }
@@ -489,9 +490,14 @@ const RANKED_PLAYLISTS = { 10: '1v1', 11: '2v2', 13: '3v3' };
 const launchLog = () => process.env.RL_LAUNCH_LOG || path.join(app.getPath('documents'), 'My Games', 'Rocket League', 'TAGame', 'Logs', 'Launch.log');
 let log = { pos: 0, rest: '', mu: null, seen: false };   // seen : le log de cette session de jeu contient des recherches
 let queue = null;                                        // dernière recherche pas encore consommée par une partie
+// Pastille d'état sous la carte (recherche ranked, partie trouvée, résultat). Pas pendant la première lecture
+// du log au démarrage : ces lignes-là sont anciennes.
+let logPrimed = false;
+function island(state, o = {}) { if (win && !win.isDestroyed()) win.webContents.send('island', { state, ...o }); }
 
 function pollLog() {
   let size;
+  const live = logPrimed; logPrimed = true;
   try { size = fs.statSync(launchLog()).size; } catch { return; }
   if (size < log.pos) log = { pos: 0, rest: '', mu: null, seen: false };   // jeu relancé : nouveau fichier
   if (size === log.pos) return;
@@ -512,7 +518,7 @@ function pollLog() {
     else if ((m = l.match(/HandleLobbyMemberStatusUpdate .*MemberIndex=0 MemberID=(\S+)/))) log.leader = m[1];
     else if (l.includes('Party Time out occurred')) log.leader = log.me;
     // Recherche annulée (une partie trouvée passe, elle, par « Searching -> Joining ») : plus rien en attente.
-    else if (/OnlineGameMatchmaking_X_\d+ (Searching|PingRegions) -> None/.test(l)) { queue = null; if (!match?.full) log.join = null; }
+    else if (/OnlineGameMatchmaking_X_\d+ (Searching|PingRegions) -> None/.test(l)) { queue = null; if (!match?.full) log.join = null; if (live) island('none'); }
     else if ((m = l.match(/Init: Base directory: (.+?)[\\/]+Binaries[\\/]/))) { gameBase = fromLog(m[1]); statsIni = null; }
     // Dernière carte chargée : une rediffusion (GameInfo_Replay_TA) rejoue un match, elle ne doit pas être comptée.
     // Retour au menu ou au jeu libre (hors transition vers un serveur) : la partie rejointe est finie.
@@ -528,6 +534,7 @@ function pollLog() {
     else if ((m = l.match(/JoinGame: StartJoin Reservation=\(\(.*?Playlist=(\d+)/))) {
       log.join = { id: +m[1], ranked: !!RANKED_PLAYLISTS[+m[1]] };
       trace(`log : serveur rejoint, playlist ${m[1]}${log.join.ranked ? ' (ranked)' : ''}`);
+      if (live) island(log.join.ranked ? 'joined' : 'none', { mode: RANKED_PLAYLISTS[+m[1]] });
     }
     else if ((m = l.match(/Matchmaking: StartMatchmaking at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) .* for playlists ([\d,]+)/))) {
       const ids = m[2].split(',').map(Number);
@@ -540,6 +547,7 @@ function pollLog() {
         mode: one, mmr: mine && one && log.mu != null ? Math.round(log.mu * 20 + 100) : null,
       });
       log.mu = null; log.seen = true;
+      if (live) island(ids.every(i => RANKED_PLAYLISTS[i]) ? 'searching' : 'none', { mode: one });
     }
   }
 }

@@ -93,6 +93,37 @@
     @keyframes rankPop { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
   }
 
+  /* pastille d'état sous la carte, dans la marge de la fenêtre (position absolue : la taille de la carte ne change pas) */
+  #island { position: absolute; top: calc(100% + 6px); left: 8px; height: 22px; width: 22px; box-sizing: border-box;
+    border-radius: 999px; background: var(--card); overflow: hidden; pointer-events: none;
+    opacity: 0; transform: translateY(-4px) scale(.85); transform-origin: left center;
+    transition: width 520ms cubic-bezier(.3, 1.2, .4, 1), opacity 240ms ease, transform 380ms cubic-bezier(.3, 1.2, .4, 1); }
+  body.right #island { left: auto; right: 8px; transform-origin: right center; }
+  #island.on { opacity: 1; transform: none; }
+  #islc { position: absolute; left: 0; top: 0; height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
+    font-size: 11px; font-weight: 500; color: var(--fg); white-space: nowrap; letter-spacing: -.01em;
+    transition: opacity 240ms ease, filter 300ms ease, transform 380ms cubic-bezier(.3, 1.2, .4, 1); }
+  body.right #islc { left: auto; right: 0; }
+  #islc.swap { opacity: 0; filter: blur(4px); transform: scale(.94); }
+  #islc .up { color: var(--up); font-weight: 600; } #islc .down { color: var(--down); font-weight: 600; }
+  #islc .live { width: 5px; height: 5px; border-radius: 50%; background: var(--up); }
+  /* dot matrix 3×3 : les points s'allument en vague diagonale */
+  .dm { display: grid; grid-template-columns: repeat(3, 2px); gap: 2px; }
+  .dm i { width: 2px; height: 2px; border-radius: 50%; background: var(--fg); opacity: .2; animation: dm 1.2s ease-in-out infinite; }
+  .dm i:nth-child(2), .dm i:nth-child(4) { animation-delay: .15s; }
+  .dm i:nth-child(3), .dm i:nth-child(5), .dm i:nth-child(7) { animation-delay: .3s; }
+  .dm i:nth-child(6), .dm i:nth-child(8) { animation-delay: .45s; }
+  .dm i:nth-child(9) { animation-delay: .6s; }
+  @keyframes dm { 0%, 60%, 100% { opacity: .2; } 25% { opacity: 1; } }
+  #card.asking #island { display: none; }
+  body.compact #island { top: calc(100% + 5px); height: 18px; }
+  body.compact #islc { font-size: 10px; padding: 0 8px; gap: 5px; }
+  @media (prefers-reduced-motion: reduce) {
+    #island, #islc { transition-duration: 120ms; transition-timing-function: ease; }
+    #islc.swap { filter: none; transform: none; }
+    .dm i { animation: none; opacity: .7; }
+  }
+
   /* mode réduit : juste le gain de session */
   body.compact #card { min-height: 0; padding: 9px 16px; border-radius: 999px; }
   body.compact #rank, body.compact #mmrw, body.compact #wl, body.compact #mode, body.compact #next { display: none !important; }
@@ -136,6 +167,7 @@
   </div>
   <div id="sub">Clic droit pour démarrer</div>
   <div id="ring"></div>
+  <div id="island"><span id="islc"></span></div>
   <div id="rankpop"><img id="rpimg" alt=""><div><div id="rpk"></div><div id="rpn"></div></div></div>
   <form id="ask" autocomplete="off">
     <label id="askl" for="askv"></label>
@@ -177,6 +209,26 @@ rl.onPop(p => {
     $('rpk').textContent = k[0] + k.slice(1).toLowerCase(); $('rpn').textContent = n;
     replay($('rankpop'), cls);
   }, i * 5600));
+});
+// ----- pastille d'état : recherche ranked, partie trouvée, résultat -----
+let islT = null, islSwap = null;
+function setIsland(html, ms) {
+  const box = $('island'), c = $('islc');
+  clearTimeout(islT); clearTimeout(islSwap);
+  if (!html) { box.classList.remove('on'); box.style.width = ''; return; }
+  const show = () => {
+    c.innerHTML = html;
+    box.style.width = c.offsetWidth + 'px';   // largeur du contenu : la pilule s'étire en douceur
+    box.classList.add('on'); c.classList.remove('swap');
+  };
+  if (box.classList.contains('on')) { c.classList.add('swap'); islSwap = setTimeout(show, 180); } else show();
+  islT = setTimeout(() => setIsland(null), ms);
+}
+rl.onIsland(p => {
+  if (p.state === 'searching') setIsland(`<span class="dm">${'<i></i>'.repeat(9)}</span>Recherche ${p.mode || 'ranked'}`, 20 * 60e3);
+  else if (p.state === 'joined') setIsland(`<span class="live"></span>Partie trouvée${p.mode ? ' · ' + p.mode : ''}`, 4000);
+  else if (p.state === 'result') setIsland(p.result === 'W' ? `<span class="up">${p.text} ✓</span>` : `<span class="down">${p.text}</span>`, 3000);
+  else setIsland(null);
 });
 function renderRank(r) {
   const t = r?.t;
