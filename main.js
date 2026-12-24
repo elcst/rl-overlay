@@ -10,7 +10,10 @@ const { execFile } = require('child_process');
 
 const PORT = +process.env.RL_STATS_PORT || 49123;   // Port= dans TAGame\Config\DefaultStatsAPI.ini (RL_STATS_PORT : tests)
 const ICON = path.join(__dirname, 'build', 'icon.png');   // icône de l'appli (fenêtres, barre des tâches)
-const BASE = { full: [400, 150], compact: [210, 96] };   // taille de fenêtre à 100 %
+// taille de fenêtre à 100 %, par thème : la carte Dither est plus haute (pastille d'état comprise)
+const BASES = { classic: { full: [400, 150], compact: [210, 96] }, dither: { full: [400, 204], compact: [210, 104] } };
+const base = () => (BASES[S.theme] || BASES.dither)[S.compact ? 'compact' : 'full'];
+const THEMES = [['dither', 'Dither'], ['classic', 'Classique']];
 const OPACITIES = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3];
 const SCALES = [0.7, 0.85, 1, 1.25, 1.5];
 const HIDE_KEY = 'CommandOrControl+Shift+O';
@@ -32,7 +35,7 @@ const MODES = ['1v1', '2v2', '3v3'];
 // Une session en cours par mode : { start, games: ['W'|'L'], details: [...], fix, startedAt }
 let S = {
   name: '', per: 9, opacity: 1, x: null, y: null, lastGuid: null,
-  scale: 1, compact: false, onlyGame: true, side: 'left',   // side : bord de l'écran où la carte est ancrée (anchor)
+  scale: 1, compact: false, theme: 'dither', onlyGame: true, side: 'left',   // side : bord de l'écran où la carte est ancrée (anchor)
   showRank: true, rank: {},  // rank : ancien tier lu dans Launch.log (plus utilisé)
   peak: {},                   // pic de vrai MMR par mode
   mode: '2v2',       // mode affiché (détecté automatiquement en début de match)
@@ -104,10 +107,10 @@ function push() {
   if (win && !win.isDestroyed()) {
     const s = sess(), mmr = curMmr(s);
     const state = {
-      name: S.name, per: S.per, compact: S.compact, mode: S.mode, connected,
+      name: S.name, per: S.per, compact: S.compact, theme: S.theme, mode: S.mode, connected,
       start: s.start, games: s.games, fix: s.fix, warn: warning(), est: s.real !== s.games.length,
       rank: S.showRank ? rankOf(S.mode, mmr) : null,
-      next: S.showRank ? nextRank(S.mode, mmr) : null,
+      next: S.showRank ? withProgress(nextRank(S.mode, mmr), mmr) : null,
       peak: S.peak?.[S.mode] ?? null,
       streak: streak(s),
     };
@@ -115,6 +118,13 @@ function push() {
     if (json !== sent) { sent = json; win.webContents.send('state', state); }
   }
   if (histWin && !histWin.isDestroyed()) histWin.webContents.send('history-changed');
+}
+// Progression (0–1) depuis le début du grand rang actuel jusqu'au suivant : jauge du thème Dither.
+function withProgress(n, mmr) {
+  if (!n) return n;
+  const st = RANK_STARTS[S.mode], to = mmr + n.gap;
+  const from = [0, 12, 24, 36, 48, 60, 72].map(i => st[i]).filter(v => v <= mmr).pop() ?? st[0];
+  return { ...n, p: to > from ? Math.min(1, Math.max(0, (mmr - from) / (to - from))) : 0 };
 }
 // Série en cours (« 3W », « 2L »), affichée à partir de 2 résultats identiques d'affilée.
 function streak(s) {
@@ -188,7 +198,7 @@ function setOpacity(o) {
 }
 function applyLayout() {
   if (!win || win.isDestroyed()) return;
-  const [w, h] = BASE[S.compact ? 'compact' : 'full'];
+  const [w, h] = base();
   const sc = S.scale || 1;
   const b = win.getBounds(), nw = Math.ceil(w * sc);
   win.setResizable(true);
@@ -201,6 +211,7 @@ function applyLayout() {
 }
 function setScale(sc) { S.scale = sc; save(); applyLayout(); }
 function toggleCompact() { S.compact = !S.compact; save(); applyLayout(); }
+function setTheme(t) { if (THEMES.some(([k]) => k === t) && t !== S.theme) { S.theme = t; save(); applyLayout(); } }
 // ---------- visibilité ----------
 // Invisible = opacité 0 + clics qui passent au travers (hide() se fait réafficher par Windows).
 let hidden = false;          // masqué à la main (Ctrl+Maj+O)
@@ -260,7 +271,7 @@ function ask(kind) {
 // ---------- fenêtre ----------
 function createWindow() {
   const wa = screen.getPrimaryDisplay().workArea;
-  const [bw, bh] = BASE[S.compact ? 'compact' : 'full'];
+  const [bw, bh] = base();
   win = new BrowserWindow({
     icon: ICON,
     width: Math.ceil(bw * (S.scale || 1)), height: Math.ceil(bh * (S.scale || 1)),
@@ -366,6 +377,11 @@ ipcMain.on('menu', () => {
     { label: 'Mon profil Tracker', enabled: !!S.name, click: () => shell.openExternal(`https://rocketleague.tracker.network/rocket-league/profile/epic/${encodeURIComponent(S.name)}/overview`) },
     { type: 'separator' },
     { label: 'Mode réduit', type: 'checkbox', checked: !!S.compact, click: toggleCompact },
+    {
+      label: 'Thème', submenu: THEMES.map(([k, label]) => ({
+        label, type: 'radio', checked: (S.theme || 'dither') === k, click: () => setTheme(k),
+      })),
+    },
     {
       label: 'Taille', submenu: SCALES.map(sc => ({
         label: `${Math.round(sc * 100)} %`, type: 'radio',
@@ -669,6 +685,7 @@ function handle(raw) {
   if (ev !== 'UpdateState') trace(`api : ${ev}${d.MatchGuid ? ` ${d.MatchGuid}` : ''}${d.WinnerTeamNum != null ? ` gagnant ${d.WinnerTeamNum}` : ''}`);
   if (ev === 'MatchCreated' || ev === 'MatchInitialized') {
     if (ev === 'MatchCreated' || !match) match = newMatch();
+    if (ev === 'MatchCreated') island('none');   // nouvelle partie : la recherche est finie (le Launch.log arrive en retard)
     myTeam = null; matchDone = false;
   }
   if (match && d.MatchGuid) match.guid = String(d.MatchGuid);

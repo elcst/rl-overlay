@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>RL Overlay</title>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/geist/index.css">
+<link rel="stylesheet" href="node_modules/@fontsource-variable/geist-mono/index.css">
 <style>
   :root {
     --card: #111; --fg: #fff; --mute: #8c8c8c; --up: #22C55E; --down: #F97316; --gold: #FACC15;
@@ -148,10 +149,130 @@
     font: 600 13px var(--font); color: #0b0b0d; background: var(--fg);
     border: 0; border-radius: 10px; padding: 0 14px; cursor: pointer;
   }
+
+  /* ===== thème Dither (body.dither) : bandeau à la couleur du rang qui se défait en pixels ===== */
+  @property --h { syntax: "<number>"; inherits: true; initial-value: 250; }
+  @property --c { syntax: "<number>"; inherits: true; initial-value: 0; }
+  @property --l { syntax: "<number>"; inherits: true; initial-value: .5; }
+  @property --p { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+  #dv { display: none; }
+  body.dither {
+    --up: oklch(0.76 0.13 158); --down: oklch(0.72 0.14 48); --card: #0a0a0b;
+    --paper: oklch(0.95 0.005 90); --dim: oklch(0.95 0.005 90 / .46); --faint: oklch(0.95 0.005 90 / .09);
+    --mono: "Geist Mono Variable", Consolas, monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+  body.dither #card { display: block; width: 224px; padding: 0; min-height: 0; gap: 0; border-radius: 12px; background: var(--card);
+    box-shadow: 0 0 0 1px oklch(1 0 0 / .06); color: var(--paper);
+    transition: --h .6s ease, --c .6s ease, --l .6s ease; }
+  body.dither #rank, body.dither .txt, body.dither #ring { display: none !important; }
+  body.dither #dv { display: block; position: relative; border-radius: 12px; overflow: hidden; isolation: isolate; }
+  body.dither #card.asking #dv { display: none; }
+  body.dither #card.asking { width: 356px; padding: 10px 14px; }
+  body.dither #card.msg .bd { display: none; }
+  body.dither #card.msg #dv { height: 54px; margin-bottom: -16px; }   /* le bord en pixels reste visible au-dessus du message */
+  body.dither #card.msg #sub { position: relative; }
+  body.dither #card.msg #sub { display: block; padding: 18px 12px 14px; font-size: 12.5px; color: var(--dim); }
+  body.dither #card.warn #sub { color: #f59e0b; }
+  #dv .sky { position: absolute; left: 0; top: 0; z-index: -1; will-change: transform; }
+  #dv .s0 { stop-color: oklch(calc(var(--l) - .18) calc(var(--c) * .8) var(--h)); }
+  #dv .s1 { stop-color: oklch(var(--l) var(--c) var(--h)); }
+  #dv .s2 { stop-color: oklch(calc(var(--l) - .12) calc(var(--c) * .87) var(--h)); }
+  #sweep { position: absolute; left: 0; top: 0; width: 224px; height: 56px; pointer-events: none; }
+  #dv .hd { position: relative; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 9px 0 8px; }
+  #dimg { width: 26px; height: 26px; object-fit: contain; flex: none; filter: drop-shadow(0 1px 2px oklch(0 0 0 / .5)); }
+  #dimg.off { display: none; }
+  #dname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 560; letter-spacing: -.015em; color: #fff; }
+  #dv .key { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 19px; padding: 0 6px 0 7px; border-radius: 5px;
+    font: 600 10.5px/1 var(--mono); letter-spacing: -.02em; color: #fff; background: oklch(0.2 0.05 var(--h) / .45); box-shadow: inset 0 0 0 .5px oklch(1 0 0 / .2); }
+  #kdot { width: 5px; height: 5px; border-radius: 1px; background: #ef4444; }
+  #kdot.on { background: var(--up); } #kdot.warn { background: #f59e0b; }
+  #dv .bd { padding: 16px 12px 11px; }
+  #dv .l1 { display: flex; align-items: baseline; justify-content: space-between; }
+  #dmmrw { font: 500 33px/1 var(--mono); letter-spacing: -.06em; color: var(--paper); white-space: nowrap; }
+  #card.peak #dmmrw { color: var(--gold); }
+  #dest { font: 400 15px var(--mono); color: var(--dim); margin-right: 4px; letter-spacing: 0; vertical-align: 5px; }
+  #dest.off { display: none; }
+  /* chiffres qui roulent : une colonne 0–9 par chiffre */
+  .dg { display: inline-block; height: 1em; overflow: hidden; vertical-align: top; }
+  .dg > span { display: block; transition: transform 500ms cubic-bezier(.23, 1, .32, 1); }
+  .dg > span > span { display: block; height: 1em; }
+  .dg.now > span { transition: none; }
+  #dgain { font: 550 15px var(--mono); letter-spacing: -.04em; color: var(--dim); }
+  #dgain.up { color: var(--up); } #dgain.down { color: var(--down); }
+  #dgain.last { text-decoration: underline 1px; text-underline-offset: 3px; }
+  #dv .l2 { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; }
+  #pips { display: flex; gap: 2px; }
+  #pips i { width: 6px; height: 6px; border-radius: 1px; background: var(--faint); }
+  #pips i.w { background: var(--up); } #pips i.l { background: var(--down); }
+  #rec, #dto { font: 500 10.5px var(--mono); letter-spacing: -.02em; color: var(--paper); white-space: nowrap; }
+  #rec u, #dto u { text-decoration: none; color: var(--dim); margin-left: 1px; } #dto u { margin-left: 5px; }
+  #dnext { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid oklch(1 0 0 / .055); }
+  #dnext.off { display: none; }
+  #dnext .cells { position: relative; height: 6px; transition: --p .6s cubic-bezier(.23, 1, .32, 1); }
+  #dnext .cells::before, #dnext .cells::after { content: ""; position: absolute; inset: 0; -webkit-mask-image: linear-gradient(90deg, #000 3px, transparent 3px); -webkit-mask-size: 5px 6px; }
+  #dnext .cells::before { background: var(--faint); }
+  #dnext .cells::after { background: oklch(0.72 0.14 var(--h));
+    -webkit-mask-image: linear-gradient(90deg, #000 3px, transparent 3px), linear-gradient(90deg, #000 calc(var(--p) - 10%), transparent var(--p));
+    -webkit-mask-size: 5px 6px, 100% 100%; -webkit-mask-composite: source-in; }
+  /* réduit : bandeau fin (logo + mode), MMR et gain */
+  body.dither.compact #card { width: 168px; padding: 0; border-radius: 10px; }
+  body.dither.compact #dv { border-radius: 10px; }
+  body.dither.compact #dv .hd { height: 24px; gap: 6px; padding: 0 6px 0 6px; }
+  body.dither.compact #dimg { width: 18px; height: 18px; }
+  body.dither.compact #dname { display: none; }
+  #dwl { display: none; } body.dither.compact #dmode { display: none; } body.dither.compact #dwl { display: inline; }
+  #dwl u { text-decoration: none; opacity: .6; margin-left: 1px; }
+  body.dither.compact #dv .band { height: 24px; }
+  body.dither.compact #dv .edge { mask: url(#dseaC); }
+  body.dither.compact #dv .bd { padding: 10px 10px 8px; }
+  body.dither.compact #dmmrw { font-size: 24px; }
+  body.dither.compact #dest { font-size: 12px; vertical-align: 3px; margin-right: 3px; }
+  body.dither.compact #dgain { font-size: 13px; }
+  body.dither.compact #dv .l2, body.dither.compact #dnext { display: none; }
+  body.dither.compact #card.msg #dv { height: 36px; margin-bottom: -12px; }
+  body.dither.compact #card.msg #sub { padding: 12px 10px 9px; font-size: 11px; white-space: normal; }
+  /* pastille d'état et rank up, accordés au thème */
+  body.dither #island { border-radius: 6px; box-shadow: 0 0 0 1px oklch(1 0 0 / .06); }
+  body.dither #islc { color: var(--paper); }
+  body.dither #islc .live { border-radius: 1px; }
+  body.dither .dm i { border-radius: 0; }
+  body.dither #rankpop { background: var(--card); }
+  body.dither #rpk { font: 600 10px var(--mono); letter-spacing: .02em; text-transform: uppercase; }
+  body.dither #rpn { color: var(--paper); }
 </style>
 </head>
-<body>
+<body class="dither">
 <div id="card">
+  <div id="dv">
+    <svg class="sky" width="224" height="72" viewBox="0 0 224 72" aria-hidden="true">
+      <defs>
+        <pattern id="dpx" width="3.4" height="3.4" patternUnits="userSpaceOnUse"><rect width="2.5" height="2.5" fill="#fff"/></pattern>
+        <filter id="dith" x="-20%" y="-40%" width="140%" height="180%" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="b"/>
+          <feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="1" seed="4" result="n"/>
+          <feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -0.3" result="g"/>
+          <feComposite in="b" in2="g" operator="arithmetic" k2="1" k3="1" k4="-1" result="s"/>
+          <feComponentTransfer in="s"><feFuncA type="linear" slope="40"/></feComponentTransfer>
+        </filter>
+        <mask id="dgrid" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="90"><rect width="240" height="90" fill="url(#dpx)"/></mask>
+        <mask id="dsea" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="90" style="mask-type:alpha"><g mask="url(#dgrid)">
+          <path filter="url(#dith)" fill="#fff" d="M-20 -10H260V44C220 41 190 50 150 48C110 46 90 38 50 41C25 43 5 46 -20 45Z"/></g></mask>
+        <mask id="dseaC" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="90" style="mask-type:alpha"><g mask="url(#dgrid)">
+          <path filter="url(#dith)" fill="#fff" d="M-20 -10H260V30C220 27 190 36 150 34C110 32 90 24 50 27C25 29 5 32 -20 31Z"/></g></mask>
+        <linearGradient id="dgr" x1="0" y1="0" x2="0" y2="56" gradientUnits="userSpaceOnUse"><stop class="s0" offset="0"/><stop class="s1" offset=".6"/><stop class="s2" offset="1"/></linearGradient>
+      </defs>
+      <rect class="band" width="224" height="38" fill="url(#dgr)"/>
+      <rect class="edge" width="224" height="72" fill="url(#dgr)" mask="url(#dsea)"/>
+    </svg>
+    <canvas id="sweep" width="224" height="56"></canvas>
+    <div class="hd"><img id="dimg" class="off" alt=""><b id="dname"></b><span class="key"><span id="dmode"></span><span id="dwl"></span><i id="kdot" title="Connexion au jeu"></i></span></div>
+    <div class="bd">
+      <div class="l1"><span id="dmmrw"><span id="dest" class="off">≈</span><span id="dmmr"></span></span><span id="dgain">+0</span></div>
+      <div class="l2"><span id="pips"></span><span id="rec"></span></div>
+      <div id="dnext" class="off"><div class="cells"></div><span id="dto"></span></div>
+    </div>
+  </div>
   <div id="rank">
     <img id="rkimg" alt="">
     <svg id="rksvg" viewBox="0 0 40 44">
@@ -187,13 +308,18 @@ const RANKS = [
 ];
 const rankName = t => t >= 22 ? RANKS[7][0] : `${RANKS[Math.floor((t - 1) / 3)][0]} ${['I', 'II', 'III'][(t - 1) % 3]}`;
 // Relance une animation CSS même si elle tourne encore.
+let sessGain = ['+0', ''], lastGainTimer = 0;
 function replay(el, cls) { el.classList.remove('show'); el.className = cls; void el.offsetWidth; el.classList.add('show'); }
 rl.onPop(p => {
-  if (p.result) replay($('ring'), p.result === 'W' ? 'up' : 'down');
+  if (p.result) { if (document.body.classList.contains('dither')) sweep(p.result === 'W'); else replay($('ring'), p.result === 'W' ? 'up' : 'down'); }
   if (p.gain != null) {
     $('gain').textContent = `${p.gain >= 0 ? '+' : '−'}${Math.abs(p.gain)}`;
     $('gain').title = 'Vrai gain de la dernière partie';
     replay($('gain'), p.gain >= 0 ? 'up' : 'down');
+    // Dither : le vrai gain de la partie remplace quelques secondes celui de la session.
+    clearTimeout(lastGainTimer);
+    $('dgain').textContent = $('gain').textContent; $('dgain').className = (p.gain >= 0 ? 'up' : 'down') + ' last';
+    lastGainTimer = setTimeout(() => { lastGainTimer = 0; $('dgain').textContent = sessGain[0]; $('dgain').className = sessGain[1]; }, 4500);
   }
   const shows = [];
   // Seulement les changements de rang : la division n'est pas affichée.
@@ -225,7 +351,7 @@ function setIsland(html, ms) {
   islT = setTimeout(() => setIsland(null), ms);
 }
 rl.onIsland(p => {
-  if (p.state === 'searching') setIsland(`<span class="dm">${'<i></i>'.repeat(9)}</span>Recherche ${p.mode || 'ranked'}`, 20 * 60e3);
+  if (p.state === 'searching') setIsland(`<span class="dm">${'<i></i>'.repeat(9)}</span>Recherche ${p.mode || 'ranked'}`, 3 * 60e3);   // shortcut: l'annulation n'arrive qu'au vidage du Launch.log par le jeu, d'où ce délai max
   else if (p.state === 'joined') setIsland(`<span class="live"></span>Partie trouvée${p.mode ? ' · ' + p.mode : ''}`, 4000);
   else if (p.state === 'result') setIsland(p.result === 'W' ? `<span class="up">${p.text} ✓</span>` : `<span class="down">${p.text}</span>`, 3000);
   else setIsland(null);
@@ -251,6 +377,80 @@ $('rkimg').onload = () => $('rank').classList.add('img');
 $('rkimg').onerror = () => $('rank').classList.remove('img');
 $('rpimg').onerror = () => { $('rpimg').style.display = 'none'; };
 
+
+// ----- thème Dither -----
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// Teinte, chroma, luminosité (oklch) du bandeau par grand rang ; null = non classé (gris neutre).
+const TONES = [[50, .10, .62], [250, .02, .62], [85, .15, .62], [195, .15, .62], [250, .15, .62], [295, .15, .62], [22, .15, .62], [250, .02, .70]];
+function setTone(f) {
+  const [h, c, l] = TONES[f] || [250, 0, .5], st = $('card').style;
+  st.setProperty('--h', h); st.setProperty('--c', c); st.setProperty('--l', l);
+}
+// MMR : une colonne 0–9 par chiffre ; roule vers la nouvelle valeur, sauf au premier affichage ou si le nombre de chiffres change.
+function setMmr(v) {
+  const el = $('dmmr'), str = v == null ? '?' : String(v), old = el.dataset.v;
+  const roll = old != null && old !== str && old.length === str.length && !reduced.matches;
+  if (!roll) {
+    el.innerHTML = [...str].map(ch => /\d/.test(ch)
+      ? `<span class="dg now"><span>${[...'0123456789'].map(n => `<span>${n}</span>`).join('')}</span></span>` : `<span>${ch}</span>`).join('');
+  }
+  el.dataset.v = str;
+  [...el.children].forEach((c, i) => {
+    if (!c.classList.contains('dg')) return;
+    c.firstChild.style.transform = `translateY(${-+str[i]}em)`;
+    if (!roll) { void c.offsetWidth; c.classList.remove('now'); }
+  });
+}
+// Fin de partie : un balayage de pixels traverse le bandeau une fois (canvas vidé ensuite, rien ne tourne en continu).
+let sweepRaf = 0;
+function sweep(win) {
+  if (reduced.matches) return;
+  const cv = $('sweep'), z = devicePixelRatio || 1;
+  cv.width = 224 * z; cv.height = 56 * z;
+  const g = cv.getContext('2d'), P = 3.4, Q = 2.5, cols = Math.ceil(224 / P), rows = Math.ceil(56 / P);
+  const noise = Float32Array.from({ length: cols * rows }, () => Math.random());
+  const col = getComputedStyle(document.body).getPropertyValue(win ? '--up' : '--down');
+  const t0 = performance.now(), T = 1200;
+  cancelAnimationFrame(sweepRaf);
+  const frame = now => {
+    const k = Math.min(1, (now - t0) / T), x = -40 + k * 304;   // front du balayage, de gauche à droite
+    g.setTransform(z, 0, 0, z, 0, 0); g.clearRect(0, 0, 224, 56); g.fillStyle = col;
+    for (let r = 0; r < rows; r++) {
+      const fall = r * P < 38 ? 1 : Math.max(0, 1 - (r * P - 38) / 16);   // se défait sous le bandeau
+      for (let c = 0; c < cols; c++) {
+        const d = Math.abs(c * P - x), a = Math.max(0, 1 - d / 36) * fall;
+        if (a > noise[r * cols + c]) g.fillRect(c * P, r * P, Q, Q);
+      }
+    }
+    if (k < 1) sweepRaf = requestAnimationFrame(frame); else g.clearRect(0, 0, 224, 56);
+  };
+  sweepRaf = requestAnimationFrame(frame);
+}
+$('dimg').onload = () => $('dimg').classList.remove('off');
+$('dimg').onerror = () => $('dimg').classList.add('off');
+function renderDither(s, mmr, d, w, l) {
+  const t = s.rank?.t;
+  setTone(t > 0 ? Math.min(7, Math.floor((t - 1) / 3)) : -1);
+  $('dname').textContent = t > 0 ? rankName(t) : s.name || '';
+  if (t > 0) { const src = `rl://assets/ranks/${t}.webp`; if ($('dimg').getAttribute('src') !== src) $('dimg').src = src; }
+  else { $('dimg').classList.add('off'); $('dimg').removeAttribute('src'); }
+  $('dmode').textContent = s.mode || '';
+  $('dest').classList.toggle('off', !(s.est && mmr != null));
+  setMmr(mmr);
+  sessGain = [(d > 0 ? '+' : d < 0 ? '−' : '+') + Math.abs(d), d > 0 ? 'up' : d < 0 ? 'down' : ''];
+  if (!lastGainTimer) { $('dgain').textContent = sessGain[0]; $('dgain').className = sessGain[1]; }
+  const last = s.games.slice(-10);
+  $('pips').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${last[i] === 'W' ? 'w' : last[i] === 'L' ? 'l' : ''}"></i>`).join('');
+  $('rec').innerHTML = `${w}<u>V</u> ${l}<u>D</u>`;
+  $('dwl').innerHTML = `${w}<u>W</u> ${l}<u>L</u>`;
+  const n = s.next;
+  $('dnext').classList.toggle('off', !n);
+  if (n) {
+    $('dnext').style.setProperty('--p', `${Math.round((n.p ?? 0) * 1000) / 10}%`);
+    $('dto').innerHTML = `${n.gap}<u>→ ${n.name}</u>`;
+  }
+}
+
 function render(s) {
   renderRank(s.rank);
   const d = s.games.reduce((a, g) => a + (g === 'W' ? s.per : -s.per), 0) + s.fix;
@@ -258,6 +458,7 @@ function render(s) {
   const mmr = s.start != null ? s.start + d : null;
 
   document.body.classList.toggle('compact', !!s.compact);
+  document.body.classList.toggle('dither', s.theme !== 'classic');
   $('amt').textContent = (d >= 0 ? '+' : '−') + Math.abs(d);
   $('amt').className = (s.games.length === 0 && !s.fix ? '' : d < 0 ? 'down' : d > 0 ? 'up' : '');
   $('mmr').innerHTML = mmr == null ? '?' : `${s.est ? '<span class="est">≈</span>' : ''}${mmr}`;
@@ -271,11 +472,12 @@ function render(s) {
   $('sub').textContent = msg;
   $('card').classList.toggle('msg', !!msg);
   $('mode').textContent = s.mode || '';
-  $('dot').classList.toggle('on', !!s.connected);
-  $('dot').classList.toggle('warn', !!s.warn);
+  for (const id of ['dot', 'kdot']) { $(id).classList.toggle('on', !!s.connected); $(id).classList.toggle('warn', !!s.warn); }
   $('dot').title = s.warn ? (s.warn.startsWith('Stats API') ? 'Vérifie PacketSendRate=30 et Port=49123 dans DefaultStatsAPI.ini, puis relance le jeu'
     : `« ${s.name} » introuvable parmi les joueurs : vérifie ton pseudo (clic droit)`) : 'Connexion au jeu';
+  $('kdot').title = $('dot').title;
   $('card').classList.toggle('warn', !!s.warn);
+  renderDither(s, mmr, d, w, l);
   $('card').classList.toggle('peak', !s.warn && !s.est && mmr != null && s.peak != null && mmr >= s.peak);   // doré seulement sur un vrai MMR
 }
 

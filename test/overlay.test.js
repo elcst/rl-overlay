@@ -141,3 +141,12 @@ test('historique : ancien gain de 0 et partie suivante affichés comme inconnus,
 });
 
 test('libellé du pic : toutes saisons', () => assert.match(page('index.html'), /Ton pic de MMR \$\{m\}, toutes saisons/));
+
+test('thème : Dither par défaut (fenêtre plus haute), Classique gardé ; progression vers le rang suivant', () => {
+  const o = boot(); o.login(); o.search(1369);
+  assert.equal(o.state.theme, 'dither'); assert.deepEqual([o.wins[0].b.width, o.wins[0].b.height], [400, 204]);
+  const { name, gap, p } = o.state.next;
+  assert.deepEqual([name, gap], ['GC', 66]); assert.ok(p > 0.5 && p < 1, `p=${p}`);
+  const c = boot({ session: { name: 'Moi', mode: '2v2', theme: 'classic' } });
+  assert.equal(c.state.theme, 'classic'); assert.deepEqual([c.wins[0].b.width, c.wins[0].b.height], [400, 150]);
+});
