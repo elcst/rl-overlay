@@ -396,7 +396,7 @@ function render(gameIndex = -1) {
   if (!days.some(d => d.key === selected)) selected = days[0]?.key ?? null;
   $('days').innerHTML = days.map(d => `<button class="day${d.key === selected ? ' on' : ''}" data-k="${d.key}">
     <span class="d">${esc(dayName(d.key)[0])}</span><span class="g ${tone(d.gain)}">${signed(d.gain)}</span>
-    <span class="dots">${dots(d.games)}</span><span class="r">${d.w}V ${d.games.length - d.w}D</span></button>`).join('');
+    <span class="dots">${dots(d.games)}</span><span class="r">${d.w}W ${d.games.length - d.w}L</span></button>`).join('');
   $('daybox').querySelector('small').textContent = `${days.length} jour${days.length > 1 ? 's' : ''}`;
   const day = days.find(d => d.key === selected);
   renderRecap(day);
@@ -439,13 +439,13 @@ function renderStats(g) {
   const tierLine = ([k, e]) => `${k} · ${dur(e.ms)} · ${pct(e.w, e.n)}`;
   const tile = (label, value, sub, title = '') => `<div${title ? ` title="${esc(title)}"` : ''}><small>${label}</small><b>${value}</b><span>${sub}</span></div>`;
   $('stats').innerHTML = [
-    tile('Parties', g.length, `${w}V ${g.length - w}D`),
+    tile('Parties', g.length, `${w}W ${g.length - w}L`),
     tile('Win rate', pct(w, g.length), `récent : ${pct(g.slice(-20).filter(x => x.r === 'W').length, Math.min(20, g.length))}`, 'Sur tes 20 dernières parties'),
-    tile('Meilleure série', `${best} V`, `en cours : ${cur} ${last === 'W' ? 'V' : 'D'}`),
-    tile('MVP', mvp, wins ? `${pct(mvp, wins)} sur ${wins} V suivies` : '—', 'Victoires avec statistiques personnelles et statut MVP connus'),
+    tile('Meilleure série', `${best} W`, `en cours : ${cur} ${last}`),
+    tile('MVP', mvp, wins ? `${pct(mvp, wins)} sur ${wins} W suivies` : '—', 'Victoires avec statistiques personnelles et statut MVP connus'),
     tile('Par partie', `${avg('goals')} buts`, `${avg('assists')} passes · ${avg('saves')} arrêts`),
     tile('Temps de jeu', `≈ ${dur(ms.reduce((a, b) => a + b, 0))}`, 'estimation', 'Recherches de partie comprises ; une pause de plus de 20 min compte 7 min'),
-    byTime.length ? tile('Le plus joué', esc(byTime[0][0]), esc(`${dur(byTime[0][1].ms)} · ${pct(byTime[0][1].w, byTime[0][1].n)} V`),
+    byTime.length ? tile('Le plus joué', esc(byTime[0][0]), esc(`${dur(byTime[0][1].ms)} · ${pct(byTime[0][1].w, byTime[0][1].n)} W`),
       'Temps et win rate par rang :\n' + byTime.map(tierLine).join('\n')) : '',
   ].join('');
   $('stats').hidden = false;
@@ -478,7 +478,7 @@ function renderCal() {
     if (i % 7 === 0 && d.getMonth() !== month) { month = d.getMonth(); if (i || d.getDate() < 15) { cells += `<span style="grid-area:1/${col}">${d.toLocaleDateString('fr-FR', { month: 'short' })}</span>`; } }
     if (!x) { cells += `<i style="${at}"></i>`; continue; }
     played++;
-    const label = `${dayName(key)[0]} : ${signed(x.gain)} MMR, ${x.w}V ${x.games.length - x.w}D`;
+    const label = `${dayName(key)[0]} : ${signed(x.gain)} MMR, ${x.w}W ${x.games.length - x.w}L`;
     cells += `<button data-k="${key}" class="${key === selected ? 'on' : ''}" style="${at};background:${heat(x.gain)}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
   }
   $('cal').innerHTML = `<h2>Activité ${esc(mode)}<small>${played} jour${played > 1 ? 's' : ''} de jeu · ${WEEKS} semaines</small></h2>
@@ -532,9 +532,9 @@ function renderRecap(d) {
   const { mvp, wins } = mvpStats(g);
   const goals = g.map(x => x.me?.goals).filter(Number.isFinite);
   const facts = [
-    ['Meilleure série', best ? `${best} V` : '—'],
-    top && top[1].n > 1 ? ['Coéquipier du jour', `${esc(top[0])}<small>${top[1].w}V ${top[1].n - top[1].w}D</small>`] : ['Buts marqués', goals.length ? goals.reduce((a, v) => a + v, 0) : '—'],
-    ['MVP', wins ? `${mvp}<small>sur ${wins} V</small>` : '—'],
+    ['Meilleure série', best ? `${best} W` : '—'],
+    top && top[1].n > 1 ? ['Coéquipier du jour', `${esc(top[0])}<small>${top[1].w}W ${top[1].n - top[1].w}L</small>`] : ['Buts marqués', goals.length ? goals.reduce((a, v) => a + v, 0) : '—'],
+    ['MVP', wins ? `${mvp}<small>sur ${wins} W</small>` : '—'],
   ];
   // courbe du MMR sur la journée
   const pts = g.every(x => x.after != null) ? [first, ...g.map(x => x.after)] : [];

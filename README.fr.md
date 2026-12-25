@@ -19,13 +19,15 @@ Overlay pour **Rocket League** sur Windows qui suit tes parties classées pendan
 - **Carte en jeu**, discrète et toujours au premier plan : logo du rang, MMR actuel, gain de la session, victoires/défaites, mode (1v1, 2v2…).
 - **Vrai MMR** lu dans le journal du jeu à chaque recherche de partie ; entre deux recherches, estimation affichée avec « ≈ ».
 - **Rang calculé depuis le MMR** pour chaque playlist (seuils dans `ranks.json`).
-- **Prochain grand rang et série en cours** sur la carte : « GC dans ≈ 66 MMR · 3 V » (la série à partir de 2).
+- **Prochain grand rang et série en cours** sur la carte : « GC dans ≈ 66 MMR · 3 W » (la série à partir de 2).
+- **Deux thèmes** : Dither (par défaut) et Classique (celui des images ci-dessus), dans le menu du clic droit.
+- **Pastille d'état** sous la carte : recherche classée, partie trouvée, résultat. Le jeu écrit son journal avec du retard : elle peut apparaître ou se fermer un peu tard.
 - Animations quand tu montes/descends de rang ou bats ton record de MMR.
 - **« Partie trouvée »** : bandeau et son si une partie se lance pendant que tu es sur une autre fenêtre.
 - **Historique** : récap par jour, détail de chaque partie, courbe de MMR sur tout l'historique (survolable), export CSV.
 - Automatique : pseudo reconnu, casual / privées / jeu libre / rediffusions ignorés, partie quittée (ou jeu planté en pleine partie) comptée en défaite, nouvelle session après une heure de pause même sans relancer le jeu, fermeture avec le jeu.
 
-**Rien n'est injecté dans le jeu** et rien ne passe par un serveur ou un compte : l'overlay écoute la Stats API officielle du jeu (en local) et lit le fichier journal qu'il écrit sur le disque. Toutes les données restent sur le PC.
+**Rien n'est injecté dans le jeu** et rien ne passe par un serveur ou un compte : l'overlay écoute la Stats API officielle du jeu (en local) et lit le fichier journal qu'il écrit sur le disque. Toutes les données restent sur le PC ; une copie de l'historique est gardée pour les 7 derniers jours joués, dans `%APPDATA%\rl-overlay\sauvegardes`.
 
 **Léger.** Mesuré avec un faux serveur qui envoie 30 états par seconde (processeur 16 threads) : environ 0,02 % de processeur et environ 135 Mo de mémoire propre. Le Gestionnaire des tâches peut afficher plus, car certaines de ses colonnes comptent aussi la mémoire partagée avec Windows (Electron, basé sur Chromium).
 

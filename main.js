@@ -1,5 +1,5 @@
 // RL Overlay : PnL de session Rocket League via la Stats API officielle du jeu.
-const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, dialog, shell, protocol, net: enet, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, screen, globalShortcut, dialog, shell, protocol, net: enet, Tray, nativeImage, crashReporter } = require('electron');
 const { pathToFileURL } = require('url');
 const os = require('os');
 const path = require('path');
@@ -22,6 +22,13 @@ const HIDE_KEY = 'CommandOrControl+Shift+O';
 if (process.env.RL_USER_DATA) app.setPath('userData', path.resolve(process.env.RL_USER_DATA));
 // Déjà lancé : on sort tout de suite, avant de lire ou réécrire session.json.
 if (!app.requestSingleInstanceLock()) process.exit(0);
+// Plantages : on les note dans events.log (et minidump local dans Crashpad) au lieu de disparaître sans trace.
+crashReporter.start({ uploadToServer: false });
+process.on('uncaughtException', e => trace(`erreur : ${e?.stack || e}`));
+process.on('unhandledRejection', e => trace(`promesse rejetée : ${e?.stack || e}`));
+app.on('render-process-gone', (_e, wc, d) => { trace(`affichage arrêté : ${d.reason} ${d.exitCode}`); if (win && !win.isDestroyed() && wc === win.webContents) win.reload(); });
+app.on('child-process-gone', (_e, d) => trace(`processus ${d.type} arrêté : ${d.reason} ${d.exitCode}`));
+app.on('before-quit', () => trace(`fermeture de l'overlay : ${new Error().stack.split('\n').slice(2, 5).map(s => s.trim()).join(' | ')}`));
 // Une fenêtre couverte par le jeu doit quand même se dessiner (sinon l'historique reste invisible).
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 // Mémoire (mesuré) : service réseau dans le processus principal (~10 Mo) et tracé des pages par le processeur (~12 Mo).
@@ -72,6 +79,17 @@ function load() {
   }
   if (!MODES.includes(S.mode)) S.mode = '2v2';
 }
+// Une copie par jour, avant la première écriture du jour ; les 7 dernières sont gardées, à côté de session.json.
+function dailyBackup() {
+  try {
+    const dir = path.join(path.dirname(FILE()), 'sauvegardes'), f = path.join(dir, `session-${new Date().toLocaleDateString('sv')}.json`);
+    if (fs.existsSync(f) || !fs.existsSync(FILE())) return;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(FILE(), f);
+    const old = fs.readdirSync(dir).filter(n => /^session-\d{4}-\d\d-\d\d\.json$/.test(n)).sort().slice(0, -7);
+    for (const n of old) fs.unlinkSync(path.join(dir, n));
+  } catch (e) { trace(`sauvegarde du jour impossible : ${e.message}`); }
+}
 // Écriture atomique : fichier temporaire synchronisé sur disque, puis renommage.
 // Un plantage en cours d'écriture laisse donc toujours l'ancien session.json intact.
 let saved = null;   // dernier contenu écrit : rien à réécrire s'il n'a pas changé
@@ -84,6 +102,7 @@ function save() {
     const fd = fs.openSync(tmp, 'w');
     try { fs.writeSync(fd, json); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     try { fs.copyFileSync(FILE(), BAK()); } catch {}
+    dailyBackup();
     fs.renameSync(tmp, FILE());
     saved = json;
   } catch (e) { console.error('save', e.message); }   // l'état reste en mémoire, le prochain save réessaie
@@ -509,7 +528,8 @@ let queue = null;                                        // dernière recherche 
 // Pastille d'état sous la carte (recherche ranked, partie trouvée, résultat). Pas pendant la première lecture
 // du log au démarrage : ces lignes-là sont anciennes.
 let logPrimed = false;
-function island(state, o = {}) { if (win && !win.isDestroyed()) win.webContents.send('island', { state, ...o }); }
+let pill = null;   // dernier état envoyé
+function island(state, o = {}) { pill = state; if (win && !win.isDestroyed()) win.webContents.send('island', { state, ...o }); }
 
 function pollLog() {
   let size;
@@ -685,13 +705,12 @@ function handle(raw) {
   if (ev !== 'UpdateState') trace(`api : ${ev}${d.MatchGuid ? ` ${d.MatchGuid}` : ''}${d.WinnerTeamNum != null ? ` gagnant ${d.WinnerTeamNum}` : ''}`);
   if (ev === 'MatchCreated' || ev === 'MatchInitialized') {
     if (ev === 'MatchCreated' || !match) match = newMatch();
-    if (ev === 'MatchCreated') island('none');   // nouvelle partie : la recherche est finie (le Launch.log arrive en retard)
     myTeam = null; matchDone = false;
   }
   if (match && d.MatchGuid) match.guid = String(d.MatchGuid);
   if (ev === 'UpdateState') {
     // Bandeau au premier état où les deux équipes sont là : une vraie partie, jamais un jeu libre (une seule équipe).
-    if (trackState(d) && !match.full) { match.full = true; trace(`api : partie à ${match.perTeam}v${match.perTeam}, ${match.players.size} joueurs`); matchFound(); }
+    if (trackState(d) && !match.full) { match.full = true; trace(`api : partie à ${match.perTeam}v${match.perTeam}, ${match.players.size} joueurs`); matchFound(); if (pill === 'searching') island('none'); }   // Launch.log en retard ; le jeu libre, lui, n'arrête pas la recherche
     if (S.name && match.full) {
       const me = findMe(d.Players);
       if (me && me.TeamNum != null && myTeam !== me.TeamNum) trace(`api : mon équipe ${me.TeamNum}`);

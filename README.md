@@ -19,13 +19,15 @@ The app's interface is in French for now.
 - **In-game card**, small and always on top: rank icon, current MMR, session gain, wins/losses, mode (1v1, 2v2…).
 - **Real MMR** read from the game's log each time you queue; between queues, an estimate shown with "≈".
 - **Rank computed from MMR** for each playlist (thresholds in `ranks.json`).
-- **Next major rank and current streak** on the card: “GC dans ≈ 66 MMR · 3 V” (66 MMR to GC, 3 wins in a row; streak shown from 2).
+- **Next major rank and current streak** on the card: “GC dans ≈ 66 MMR · 3 W” (66 MMR to GC, 3 wins in a row; streak shown from 2).
+- **Two themes**: Dither (default) and Classique (the one in the pictures above), in the right-click menu.
+- **Status pill** under the card: ranked search, match found, result. The game writes its log with a delay, so it can appear or close a little late.
 - Animations when you rank up/down or beat your MMR peak.
 - **"Match found"**: a banner and a sound when a match starts while you're on another window.
 - **History**: daily recap, details of every game, MMR curve over your whole history (hover for details), CSV export.
 - Automatic: player name detected; casual, private matches, free play and replays ignored; a game you leave (or a game crash mid-match) counts as a loss; new session after a one-hour break, even without restarting the game; closes with the game.
 
-**Nothing is injected into the game** and nothing goes through a server or an account: the overlay listens to the game's official Stats API (locally) and reads the log file the game writes to disk. All data stays on your PC.
+**Nothing is injected into the game** and nothing goes through a server or an account: the overlay listens to the game's official Stats API (locally) and reads the log file the game writes to disk. All data stays on your PC; a daily copy of your history is kept for the last 7 days you played, in `%APPDATA%\rl-overlay\sauvegardes`.
 
 **Light on resources.** Measured with a fake server sending 30 updates per second (16-thread CPU): about 0.02% CPU and around 135 MB of its own memory. Task Manager may show more because some of its columns also count memory shared with Windows (Electron, which is Chromium-based).
 

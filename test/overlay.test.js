@@ -150,3 +150,26 @@ test('thème : Dither par défaut (fenêtre plus haute), Classique gardé ; prog
   const c = boot({ session: { name: 'Moi', mode: '2v2', theme: 'classic' } });
   assert.equal(c.state.theme, 'classic'); assert.deepEqual([c.wins[0].b.width, c.wins[0].b.height], [400, 150]);
 });
+
+test('pastille de recherche : gardée en jeu libre, fermée par une vraie partie, « Partie trouvée » pas coupée', () => {
+  const o = boot(); o.login();
+  const pill = () => o.sent.findLast(a => a[0] === 'island')?.[1].state;
+  o.search(1440); o.ev('MatchCreated'); o.ev('MatchInitialized');   // jeu libre pendant la file
+  assert.equal(pill(), 'searching');
+  o.start('A'); assert.equal(pill(), 'none');   // « serveur rejoint » pas encore écrit par le jeu
+  o.end('A', true); o.leave('A');
+  o.search(1449); o.join(); o.start('B');
+  assert.equal(pill(), 'joined');
+});
+
+test('sauvegarde : une copie par jour, avant la première écriture, 7 gardées', () => {
+  const o = boot(), dir = path.join(path.dirname(o.FILE), 'sauvegardes'), files = () => fs.readdirSync(dir).sort();
+  const write = v => { o.api.S.per = v; o.api.save(); };
+  const before = fs.readFileSync(o.FILE, 'utf8');
+  write(10); write(11);
+  assert.equal(files().length, 1); assert.equal(fs.readFileSync(path.join(dir, files()[0]), 'utf8'), before);
+  const first = files()[0]; fs.writeFileSync(path.join(dir, 'note.txt'), 'x');
+  for (let i = 0; i < 8; i++) { o.tick(864e5); write(20 + i); }
+  assert.equal(files().filter(f => f.startsWith('session-')).length, 7);
+  assert.ok(!files().includes(first)); assert.ok(files().includes('note.txt'));
+});

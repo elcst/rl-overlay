@@ -37,7 +37,7 @@ module.exports = function boot({ session = { name: 'Moi', mode: '2v2', peak: { '
       app, BrowserWindow, ipcMain: Object.assign(new EventEmitter(), { handle() {} }), Menu: {}, dialog: {}, shell: {}, net: {},
       screen: { getPrimaryDisplay: display, getDisplayMatching: display }, globalShortcut: { register() {}, unregisterAll() {} },
       protocol: { registerSchemesAsPrivileged() {}, handle() {} }, Tray: class extends EventEmitter { setToolTip() {} },
-      nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
+      nativeImage: { createFromPath: () => ({ resize: () => ({}) }) }, crashReporter: { start() {} },
     },
     net: { createConnection: () => { const s = new EventEmitter(); sockets.push(s); return s; } },
     child_process: { execFile: (_c, _a, _o, cb) => cb?.(null, '') },   // tasklist : le jeu ne tourne pas

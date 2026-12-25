@@ -441,7 +441,7 @@ function renderDither(s, mmr, d, w, l) {
   if (!lastGainTimer) { $('dgain').textContent = sessGain[0]; $('dgain').className = sessGain[1]; }
   const last = s.games.slice(-10);
   $('pips').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${last[i] === 'W' ? 'w' : last[i] === 'L' ? 'l' : ''}"></i>`).join('');
-  $('rec').innerHTML = `${w}<u>V</u> ${l}<u>D</u>`;
+  $('rec').innerHTML = `${w}<u>W</u> ${l}<u>L</u>`;
   $('dwl').innerHTML = `${w}<u>W</u> ${l}<u>L</u>`;
   const n = s.next;
   $('dnext').classList.toggle('off', !n);
@@ -464,8 +464,8 @@ function render(s) {
   $('mmr').innerHTML = mmr == null ? '?' : `${s.est ? '<span class="est">≈</span>' : ''}${mmr}`;
   $('mmr').title = s.est ? 'Estimation : confirmée à ta prochaine recherche de partie' : s.peak != null ? `Pic ${s.mode} : ${s.peak} MMR` : '';
   $('w').textContent = `${w}W`; $('l').textContent = `${l}L`;
-  // « GC dans ≈ 66 MMR · 3 V » : seuils observés, donc toujours approchés.
-  const run = s.streak ? `<b class="${s.streak.endsWith('W') ? 'up' : 'down'}">${s.streak.replace('W', ' V').replace('L', ' D')}</b>` : '';
+  // « GC dans ≈ 66 MMR · 3 W » : seuils observés, donc toujours approchés.
+  const run = s.streak ? `<b class="${s.streak.endsWith('W') ? 'up' : 'down'}">${s.streak.replace(/[WL]/, ' $&')}</b>` : '';
   $('next').innerHTML = [s.next ? `${s.next.name} dans ≈ ${s.next.gap} MMR` : '', run].filter(Boolean).join(' · ');
   // Pas de données : un message remplace les chiffres.
   const msg = s.warn ? `⚠ ${s.warn}` : mmr == null && !s.games.length ? 'Clic droit pour démarrer' : '';
